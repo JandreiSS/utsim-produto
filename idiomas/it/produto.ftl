@@ -1,3 +1,6 @@
+# Traduzione automatica, in attesa di revisione umana.
+# Tradução automática, aguardando revisão humana.
+
 ## app.rs
 
 app-subtitulo = Sviluppo prodotto
