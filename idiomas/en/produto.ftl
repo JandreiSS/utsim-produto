@@ -164,11 +164,9 @@ req-spec_unidade = Unit
 req-spec_caracteristica = Characteristic
 req-nova_spec = New specification
 req-verificacoes = Verifications
-req-ver_metodo = Method
 req-ver_descricao = Description
 req-ver_spec = Verifies
 req-ver_todo = the whole requirement
-req-ver_resultado = Result
 req-ver_data = Date
 req-ver_responsavel = Owner
 req-nova_verif = New verification
@@ -227,7 +225,6 @@ qfd-concorrente_dica = competitor
 qfd-novo_concorrente = Add competitor
 qfd-correlacoes = Correlations
 qfd-correlacao_entre = { $a } × { $b }: click to change (++, +, −, −−, none)
-qfd-como = How to meet them (technical characteristics)
 qfd-sentido_ajuda = Direction of improvement: click to change (increase, on target, decrease).
 qfd-sem_nome = (unnamed)
 qfd-solta = No need is linked to this characteristic.
@@ -257,7 +254,6 @@ qfd-aumentar = increase
 qfd-no_alvo = on target
 qfd-diminuir = decrease
 qfd-dica_cliques = Click changes the symbol; right-click on a cell clears it. In the assessment, click the score of whoever is chosen in "Rating".
-qfd-conflitos = Conflicts in the roof (improving one worsens the other): { $pares }
 qfd-celula = { $nec } × { $tec }: { $forca } · weight { $peso } → { $pontos }
 qfd-ex_n1 = Light to carry
 qfd-ex_n2 = Drop resistant
@@ -329,9 +325,6 @@ est-escolha_componente = choose the component
 est-por_componente = Add component
 est-excluir = Delete item
 est-explosao = Explosion (quantity per product unit)
-est-nivel = Level
-est-item = Item
-est-qtd_por_unidade = Quantity
 
 ## variantes
 
@@ -517,3 +510,19 @@ sim-saida = Exit
 sim-carga = load { $pct }%
 sim-gargalo = bottleneck
 sim-carga_ajuda = The load is estimated from the mean times, weighted by demand, over the capacity and the time between arrivals. Above 100%, the queue grows without limit; the simulation shows the variation.
+
+## rodada de acabamento
+
+est-arraste_para_ca = Drag an item from the list here
+qfd-conflito = { $a } and { $b } pull in opposite directions: improving one worsens the other.
+qfd-legenda_titulo = Symbols
+req-cancelar = Cancel
+req-confirmar_excluir = Delete this requirement? Its children move to the top.
+req-contagem = { $spec } spec. · { $ok }/{ $ver } verif.
+req-contagem_ajuda = Specifications, and verifications passed out of the total.
+req-excluir_ajuda = Asks for confirmation before deleting.
+req-sec_identificacao = Identification
+req-sem_spec = No specification yet. State the requirement in numbers: target, limits and unit.
+req-sem_verif = No verification yet. Say how this requirement will be proven: test, inspection, analysis or demonstration.
+req-spec_descricao_dica = what is measured
+req-spec_vazio_ajuda = Target, LSL and USL: leave empty what does not apply.

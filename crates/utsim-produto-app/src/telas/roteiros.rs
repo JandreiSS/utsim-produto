@@ -6,7 +6,7 @@ use utsim_produto_core::roteiros::Problema;
 use utsim_produto_core::{Classe, Id, Projeto};
 
 use crate::texto::{fx, sx, tx};
-use crate::widgets::{self, distribuicao, escolha, opcional, titulo};
+use crate::widgets::{self, distribuicao, escolha, titulo};
 
 #[derive(Default)]
 pub struct Estado {
@@ -218,12 +218,8 @@ impl Estado {
                         ui.add_sized([130.0, 22.0], egui::TextEdit::singleline(&mut c.nome))
                     });
                     ui.add(egui::DragValue::new(&mut c.nominal).speed(0.01));
-                    ui.push_id(("cl", c.id), |ui| {
-                        ui.horizontal(|ui| opcional(ui, &mut c.lie, c.nominal))
-                    });
-                    ui.push_id(("cu", c.id), |ui| {
-                        ui.horizontal(|ui| opcional(ui, &mut c.lse, c.nominal))
-                    });
+                    widgets::numero_opcional(ui, ("cl", c.id), &mut c.lie, 70.0);
+                    widgets::numero_opcional(ui, ("cu", c.id), &mut c.lse, 70.0);
                     ui.push_id(("cun", c.id), |ui| {
                         ui.add_sized([50.0, 22.0], egui::TextEdit::singleline(&mut c.unidade))
                     });

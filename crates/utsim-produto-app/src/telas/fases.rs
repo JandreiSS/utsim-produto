@@ -140,57 +140,62 @@ impl Estado {
                             );
                             ui.end_row();
                             ui.label(tx("fas-inicio"));
-                            ui.add_sized(
-                                [110.0, 22.0],
-                                egui::TextEdit::singleline(&mut f.inicio_previsto)
-                                    .hint_text("AAAA-MM-DD"),
-                            );
+                            widgets::campo_data(ui, &mut f.inicio_previsto);
                             ui.end_row();
                             ui.label(tx("fas-fim"));
-                            ui.add_sized(
-                                [110.0, 22.0],
-                                egui::TextEdit::singleline(&mut f.fim_previsto)
-                                    .hint_text("AAAA-MM-DD"),
-                            );
+                            widgets::campo_data(ui, &mut f.fim_previsto);
                             ui.end_row();
                         });
 
                     ui.add_space(8.0);
                     ui.strong(tx("fas-entregas"));
                     let mut tirar = None;
-                    egui::Grid::new("entregas")
-                        .striped(true)
-                        .num_columns(5)
-                        .show(ui, |ui| {
-                            for (k, e) in f.entregas.iter_mut().enumerate() {
-                                ui.checkbox(&mut e.feita, "");
-                                ui.push_id(("en", k), |ui| {
-                                    ui.add_sized(
-                                        [220.0, 22.0],
-                                        egui::TextEdit::singleline(&mut e.nome)
-                                            .hint_text(tx("fas-entrega_dica")),
-                                    )
-                                });
-                                ui.push_id(("er", k), |ui| {
-                                    ui.add_sized(
-                                        [120.0, 22.0],
-                                        egui::TextEdit::singleline(&mut e.responsavel)
-                                            .hint_text(tx("fas-responsavel")),
-                                    )
-                                });
-                                ui.push_id(("ed", k), |ui| {
-                                    ui.add_sized(
-                                        [200.0, 22.0],
-                                        egui::TextEdit::singleline(&mut e.documento)
-                                            .hint_text(tx("fas-documento")),
-                                    )
-                                });
-                                if ui.small_button("×").clicked() {
-                                    tirar = Some(k);
-                                }
-                                ui.end_row();
+                    egui::Grid::new("entregas").num_columns(5).show(ui, |ui| {
+                        if !f.entregas.is_empty() {
+                            for h in [
+                                "",
+                                "fas-entrega_dica",
+                                "fas-responsavel",
+                                "fas-documento",
+                                "",
+                            ] {
+                                ui.label(
+                                    RichText::new(if h.is_empty() { "" } else { tx(h) })
+                                        .small()
+                                        .weak(),
+                                );
                             }
-                        });
+                            ui.end_row();
+                        }
+                        for (k, e) in f.entregas.iter_mut().enumerate() {
+                            ui.checkbox(&mut e.feita, "");
+                            ui.push_id(("en", k), |ui| {
+                                ui.add_sized(
+                                    [220.0, 22.0],
+                                    egui::TextEdit::singleline(&mut e.nome)
+                                        .hint_text(tx("fas-entrega_dica")),
+                                )
+                            });
+                            ui.push_id(("er", k), |ui| {
+                                ui.add_sized(
+                                    [120.0, 22.0],
+                                    egui::TextEdit::singleline(&mut e.responsavel)
+                                        .hint_text(tx("fas-responsavel")),
+                                )
+                            });
+                            ui.push_id(("ed", k), |ui| {
+                                ui.add_sized(
+                                    [200.0, 22.0],
+                                    egui::TextEdit::singleline(&mut e.documento)
+                                        .hint_text(tx("fas-documento")),
+                                )
+                            });
+                            if ui.small_button("×").clicked() {
+                                tirar = Some(k);
+                            }
+                            ui.end_row();
+                        }
+                    });
                     if let Some(k) = tirar {
                         f.entregas.remove(k);
                     }
@@ -309,18 +314,16 @@ impl Estado {
                                     (Decisao::Parar, VERMELHO),
                                 ] {
                                     let pode = d != Decisao::Seguir || pend.is_empty();
-                                    let b = egui::Button::new(
-                                        RichText::new(widgets::nome_decisao(d))
-                                            .color(Color32::BLACK)
-                                            .strong(),
-                                    )
-                                    .fill(cor)
-                                    .min_size(vec2(110.0, 30.0));
-                                    let r = ui.add_enabled(pode, b);
+                                    let r = crate::visual::botao_cor(
+                                        ui,
+                                        widgets::nome_decisao(d),
+                                        cor,
+                                        pode,
+                                    );
                                     let r = if pode {
                                         r
                                     } else {
-                                        r.on_disabled_hover_text(tx("fas-seguir_bloqueado"))
+                                        r.on_hover_text(tx("fas-seguir_bloqueado"))
                                     };
                                     if r.clicked() {
                                         decidir = Some(d);

@@ -158,3 +158,84 @@ pub fn contorno(ui: &Ui, r: Rect, cor: Color32) {
         egui::StrokeKind::Inside,
     );
 }
+
+/// Um botão de cor própria: fundo da cor bem fraco, texto e borda na cor; cheio no hover.
+pub fn botao_cor(ui: &mut Ui, texto: &str, cor: Color32, habilitado: bool) -> egui::Response {
+    let fonte = FontId::proportional(14.0);
+    let g = ui
+        .painter()
+        .layout_no_wrap(texto.to_string(), fonte.clone(), cor);
+    let tam = vec2((g.size().x + 32.0).max(104.0), 30.0);
+    let sentido = if habilitado {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (r, resp) = ui.allocate_exact_size(tam, sentido);
+    let cheio = habilitado && resp.hovered();
+    let (fundo, borda, letra) = if !habilitado {
+        (
+            Color32::TRANSPARENT,
+            Color32::from_rgba_unmultiplied(cor.r(), cor.g(), cor.b(), 70),
+            Color32::from_rgba_unmultiplied(cor.r(), cor.g(), cor.b(), 90),
+        )
+    } else if cheio {
+        (cor, cor, Color32::BLACK)
+    } else {
+        (
+            Color32::from_rgba_unmultiplied(cor.r(), cor.g(), cor.b(), 45),
+            cor,
+            cor,
+        )
+    };
+    ui.painter().rect(
+        r,
+        CornerRadius::same(7),
+        fundo,
+        Stroke::new(1.4, borda),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter()
+        .text(r.center(), Align2::CENTER_CENTER, texto, fonte, letra);
+    if habilitado {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
+/// Um retângulo de borda tracejada (zona de soltar).
+pub fn tracejado(p: &egui::Painter, r: Rect, cor: Color32) {
+    let s = Stroke::new(1.3, cor);
+    let cantos = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    for par in cantos.windows(2) {
+        p.extend(egui::Shape::dashed_line(&[par[0], par[1]], s, 6.0, 4.0));
+    }
+}
+
+/// O ícone de aviso: um triângulo âmbar com "!".
+pub fn aviso(p: &egui::Painter, c: egui::Pos2, lado: f32) {
+    let h = lado * 0.5;
+    p.add(egui::Shape::convex_polygon(
+        vec![
+            c + vec2(0.0, -h),
+            c + vec2(h, h * 0.8),
+            c + vec2(-h, h * 0.8),
+        ],
+        AMARELO,
+        Stroke::NONE,
+    ));
+    p.text(
+        c + vec2(0.0, h * 0.2),
+        Align2::CENTER_CENTER,
+        "!",
+        FontId::proportional(lado * 0.6),
+        Color32::BLACK,
+    );
+}

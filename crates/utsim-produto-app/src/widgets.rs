@@ -115,21 +115,6 @@ pub fn escolha<T: Copy + PartialEq>(
     mudou
 }
 
-/// Um número opcional: a caixa marca se há valor.
-pub fn opcional(ui: &mut Ui, valor: &mut Option<f64>, padrao: f64) -> bool {
-    let mut tem = valor.is_some();
-    let mut mudou = ui.checkbox(&mut tem, "").changed();
-    if tem && valor.is_none() {
-        *valor = Some(padrao);
-    } else if !tem {
-        *valor = None;
-    }
-    if let Some(v) = valor {
-        mudou |= ui.add(egui::DragValue::new(v).speed(0.01)).changed();
-    }
-    mudou
-}
-
 /// As formas de distribuição que a tela edita (as outras ficam como estão).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Forma {
@@ -250,4 +235,98 @@ pub fn titulo(ui: &mut Ui, titulo: &str, explicacao: &str) {
     ui.heading(titulo);
     ui.label(RichText::new(explicacao).weak());
     ui.add_space(8.0);
+}
+
+/// Um número que pode ficar vazio (vazio: não se aplica). Aceita vírgula ou ponto; um texto
+/// que não é número fica com a borda vermelha e não muda o valor.
+pub fn numero_opcional(
+    ui: &mut Ui,
+    id: impl egui::AsIdSalt,
+    valor: &mut Option<f64>,
+    largura: f32,
+) -> bool {
+    let id = ui.id().with(id);
+    let guardado = ui.data(|d| d.get_temp::<String>(id));
+    let mut texto = guardado.unwrap_or_else(|| {
+        valor.map_or(String::new(), |v| {
+            utsim_idiomas::marca_decimal(&format!("{v}"))
+        })
+    });
+    let r = ui.add_sized(
+        [largura, 22.0],
+        egui::TextEdit::singleline(&mut texto).hint_text("—"),
+    );
+    let limpo = texto.trim().replace(',', ".");
+    let lido = if limpo.is_empty() {
+        Some(None)
+    } else {
+        limpo
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .map(Some)
+    };
+    let mut mudou = false;
+    if r.changed()
+        && let Some(v) = lido
+        && v != *valor
+    {
+        *valor = v;
+        mudou = true;
+    }
+    if lido.is_none() {
+        ui.painter().rect_stroke(
+            r.rect,
+            egui::CornerRadius::same(3),
+            egui::Stroke::new(1.5, crate::visual::VERMELHO),
+            egui::StrokeKind::Outside,
+        );
+    }
+    if r.has_focus() || lido.is_none() {
+        ui.data_mut(|d| d.insert_temp(id, texto));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    mudou
+}
+
+/// O título de uma seção do formulário, em caixa alta e fraco.
+pub fn secao(ui: &mut Ui, titulo: &str) {
+    ui.add_space(12.0);
+    ui.label(RichText::new(titulo.to_uppercase()).small().strong().weak());
+    ui.add_space(2.0);
+}
+
+/// Se o texto é uma data `AAAA-MM-DD` (vazio também vale).
+pub fn data_valida(s: &str) -> bool {
+    let s = s.trim();
+    if s.is_empty() {
+        return true;
+    }
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && matches!(s[5..7].parse::<u32>(), Ok(1..=12))
+        && matches!(s[8..10].parse::<u32>(), Ok(1..=31))
+}
+
+/// Um campo de data `AAAA-MM-DD` com a borda vermelha quando o texto não é uma data.
+pub fn campo_data(ui: &mut Ui, texto: &mut String) -> egui::Response {
+    let r = ui.add_sized(
+        [110.0, 22.0],
+        egui::TextEdit::singleline(texto).hint_text("AAAA-MM-DD"),
+    );
+    if !data_valida(texto) {
+        ui.painter().rect_stroke(
+            r.rect,
+            egui::CornerRadius::same(3),
+            egui::Stroke::new(1.5, crate::visual::VERMELHO),
+            egui::StrokeKind::Outside,
+        );
+    }
+    r
 }

@@ -186,23 +186,41 @@ impl Estado {
                 it.componentes.remove(k);
             }
         }
-        // Soltar aqui um item arrastado da lista o põe como componente.
-        if egui::DragAndDrop::has_payload_of_type::<ArrastoItem>(ui.ctx()) {
-            let (r, resp) = ui.allocate_exact_size(vec2(360.0, 34.0), Sense::hover());
-            let em_cima = resp.contains_pointer();
-            ui.painter().rect(
+        // A zona de soltar: sempre à vista, acesa durante um arrasto.
+        {
+            let arrastando = egui::DragAndDrop::has_payload_of_type::<ArrastoItem>(ui.ctx());
+            let (r, resp) = ui.allocate_exact_size(vec2(420.0, 36.0), Sense::hover());
+            let em_cima = arrastando && resp.contains_pointer();
+            if arrastando {
+                ui.painter().rect_filled(
+                    r,
+                    CornerRadius::same(6),
+                    tinta(if em_cima { 80 } else { 26 }),
+                );
+            }
+            crate::visual::tracejado(
+                ui.painter(),
                 r,
-                CornerRadius::same(6),
-                tinta(if em_cima { 80 } else { 22 }),
-                Stroke::new(1.2, tinta(160)),
-                egui::StrokeKind::Inside,
+                if arrastando {
+                    tinta(220)
+                } else {
+                    ui.visuals().weak_text_color()
+                },
             );
             ui.painter().text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                tx("est-soltar_aqui"),
+                if arrastando {
+                    tx("est-soltar_aqui")
+                } else {
+                    tx("est-arraste_para_ca")
+                },
                 FontId::proportional(12.5),
-                ui.visuals().text_color(),
+                if arrastando {
+                    ui.visuals().text_color()
+                } else {
+                    ui.visuals().weak_text_color()
+                },
             );
             if let Some(a) = resp.dnd_release_payload::<ArrastoItem>()
                 && let Err(e) = p.adicionar_componente(id, a.0, 1.0)
@@ -230,36 +248,17 @@ impl Estado {
             }
         });
         ui.add_space(8.0);
-        if ui.button(tx("est-excluir")).clicked() {
+        if ui
+            .add(egui::Button::new(RichText::new(tx("est-excluir")).weak()).frame(false))
+            .clicked()
+        {
             excluir = true;
         }
 
         let explosao = p.explodir(id, None);
         if explosao.len() > 1 {
-            ui.add_space(10.0);
-            ui.strong(tx("est-explosao"));
-            egui::Grid::new("explosao")
-                .striped(true)
-                .num_columns(3)
-                .show(ui, |ui| {
-                    for h in ["est-nivel", "est-item", "est-qtd_por_unidade"] {
-                        ui.label(RichText::new(tx(h)).weak());
-                    }
-                    ui.end_row();
-                    for l in &explosao {
-                        ui.label(l.nivel.to_string());
-                        ui.horizontal(|ui| {
-                            ui.add_space(14.0 * l.nivel as f32);
-                            ui.label(p.nome_item(l.item));
-                        });
-                        let un = p.item(l.item).map_or("", |i| i.unidade.as_str());
-                        ui.label(format!(
-                            "{} {un}",
-                            utsim_idiomas::marca_decimal(&format!("{}", l.quantidade))
-                        ));
-                        ui.end_row();
-                    }
-                });
+            crate::widgets::secao(ui, tx("est-explosao"));
+            arvore_explosao(ui, p, &explosao);
         }
         if excluir {
             p.remover_item(id);
@@ -576,5 +575,68 @@ impl Estado {
                 })
                 .map_err(|e| e.to_string()),
         )
+    }
+}
+
+/// A explosão desenhada como árvore: linhas guia por nível, a cor do tipo e a quantidade
+/// alinhada à direita.
+fn arvore_explosao(
+    ui: &mut Ui,
+    p: &Projeto,
+    linhas: &[utsim_produto_core::estrutura::LinhaExplosao],
+) {
+    let largura = 460.0;
+    let h = 26.0;
+    let (area, _) = ui.allocate_exact_size(vec2(largura, h * linhas.len() as f32), Sense::hover());
+    let pnt = ui.painter_at(area);
+    let fraco = ui.visuals().weak_text_color();
+    let texto = ui.visuals().text_color();
+    for (k, l) in linhas.iter().enumerate() {
+        let y = area.top() + k as f32 * h;
+        let meio = y + h / 2.0;
+        if k % 2 == 1 {
+            pnt.rect_filled(
+                Rect::from_min_size(pos2(area.left(), y), vec2(largura, h)),
+                CornerRadius::ZERO,
+                Color32::from_white_alpha(5),
+            );
+        }
+        let x = area.left() + 8.0 + 20.0 * l.nivel as f32;
+        if l.nivel > 0 {
+            // A guia vem do pai: sobe até a linha do item de nível acima.
+            let pai = linhas[..k]
+                .iter()
+                .rposition(|o| o.nivel + 1 == l.nivel)
+                .unwrap_or(0);
+            let x_pai = area.left() + 8.0 + 20.0 * (l.nivel - 1) as f32 + 6.0;
+            let y_pai = area.top() + pai as f32 * h + h / 2.0 + 6.0;
+            let s = Stroke::new(1.0, fraco);
+            pnt.line_segment([pos2(x_pai, y_pai), pos2(x_pai, meio)], s);
+            pnt.line_segment([pos2(x_pai, meio), pos2(x - 2.0, meio)], s);
+        }
+        let tipo = p.item(l.item).map_or(TipoItem::Peca, |i| i.tipo);
+        pnt.rect_filled(
+            Rect::from_center_size(pos2(x + 6.0, meio), vec2(12.0, 12.0)),
+            CornerRadius::same(3),
+            cor_tipo_item(tipo),
+        );
+        pnt.text(
+            pos2(x + 18.0, meio),
+            Align2::LEFT_CENTER,
+            p.nome_item(l.item),
+            FontId::proportional(13.0),
+            texto,
+        );
+        let un = p.item(l.item).map_or("", |i| i.unidade.as_str());
+        pnt.text(
+            pos2(area.right() - 8.0, meio),
+            Align2::RIGHT_CENTER,
+            format!(
+                "{} {un}",
+                utsim_idiomas::marca_decimal(&format!("{}", l.quantidade))
+            ),
+            FontId::proportional(13.0),
+            texto,
+        );
     }
 }

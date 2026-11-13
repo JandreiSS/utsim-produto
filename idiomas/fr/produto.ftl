@@ -164,11 +164,9 @@ req-spec_unidade = Unité
 req-spec_caracteristica = Caractéristique
 req-nova_spec = Nouvelle spécification
 req-verificacoes = Vérifications
-req-ver_metodo = Méthode
 req-ver_descricao = Description
 req-ver_spec = Vérifie
 req-ver_todo = toute l'exigence
-req-ver_resultado = Résultat
 req-ver_data = Date
 req-ver_responsavel = Responsable
 req-nova_verif = Nouvelle vérification
@@ -227,7 +225,6 @@ qfd-concorrente_dica = concurrent
 qfd-novo_concorrente = Ajouter un concurrent
 qfd-correlacoes = Corrélations
 qfd-correlacao_entre = { $a } × { $b } : cliquez pour changer (++, +, −, −−, aucune)
-qfd-como = Comment y répondre (caractéristiques techniques)
 qfd-sentido_ajuda = Sens d'amélioration : cliquez pour changer (augmenter, sur la cible, diminuer).
 qfd-sem_nome = (sans nom)
 qfd-solta = Aucun besoin lié à cette caractéristique.
@@ -257,7 +254,6 @@ qfd-aumentar = augmenter
 qfd-no_alvo = sur la cible
 qfd-diminuir = diminuer
 qfd-dica_cliques = Le clic change le symbole ; le clic droit sur une cellule l'efface. Dans l'évaluation, cliquez sur la note de celui qui est choisi dans « Évaluation de ».
-qfd-conflitos = Conflits dans le toit (améliorer l'une dégrade l'autre) : { $pares }
 qfd-celula = { $nec } × { $tec } : { $forca } · poids { $peso } → { $pontos }
 qfd-ex_n1 = Léger à porter
 qfd-ex_n2 = Résistant aux chutes
@@ -329,9 +325,6 @@ est-escolha_componente = choisissez le composant
 est-por_componente = Ajouter le composant
 est-excluir = Supprimer l'article
 est-explosao = Éclatement (quantité par unité de produit)
-est-nivel = Niveau
-est-item = Article
-est-qtd_por_unidade = Quantité
 
 ## variantes
 
@@ -517,3 +510,19 @@ sim-saida = Sortie
 sim-carga = charge { $pct } %
 sim-gargalo = goulot
 sim-carga_ajuda = La charge est estimée à partir de la moyenne des temps, pondérée par la demande, rapportée à la capacité et à l'intervalle entre arrivées. Au-dessus de 100 %, la file grossit sans fin ; la simulation montre la variation.
+
+## rodada de acabamento
+
+est-arraste_para_ca = Glissez ici un article de la liste
+qfd-conflito = { $a } et { $b } tirent en sens opposés : améliorer l’une dégrade l’autre.
+qfd-legenda_titulo = Symboles
+req-cancelar = Annuler
+req-confirmar_excluir = Supprimer cette exigence ? Ses enfants remontent au premier niveau.
+req-contagem = { $spec } spéc. · { $ok }/{ $ver } vérif.
+req-contagem_ajuda = Spécifications, et vérifications réussies sur le total.
+req-excluir_ajuda = Demande une confirmation avant de supprimer.
+req-sec_identificacao = Identification
+req-sem_spec = Aucune spécification pour l’instant. Exprimez l’exigence en chiffres : cible, limites et unité.
+req-sem_verif = Aucune vérification pour l’instant. Indiquez comment l’exigence sera prouvée : essai, inspection, analyse ou démonstration.
+req-spec_descricao_dica = ce qui est mesuré
+req-spec_vazio_ajuda = Cible, LSI et LSS : laissez vide ce qui ne s’applique pas.

@@ -17,6 +17,9 @@ use crate::COR_APP;
 use crate::texto::{fx, sx, tx};
 use crate::visual::{self, AMARELO, VERDE, VERMELHO, chip, cor_serie, tinta};
 
+/// Um item da legenda: o desenho do símbolo e o texto.
+type ItemLegenda<'a> = (&'a dyn Fn(&egui::Painter, Pos2), &'a str);
+
 /// O que está escolhido para editar no quadro de baixo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sel {
@@ -35,6 +38,8 @@ pub struct Estado {
     sel: Option<Sel>,
     avaliando: Avaliando,
     novo_concorrente: String,
+    /// O conflito do telhado sob o ponteiro (acende as duas colunas).
+    foco_conflito: Option<(usize, usize)>,
 }
 
 impl Default for Estado {
@@ -43,6 +48,7 @@ impl Default for Estado {
             sel: None,
             avaliando: Avaliando::Concorrente(0),
             novo_concorrente: String::new(),
+            foco_conflito: None,
         }
     }
 }
@@ -254,8 +260,8 @@ impl Estado {
                 self.casa(ui, q);
             });
         ui.add_space(8.0);
-        legenda(ui);
-        alertas(ui, q);
+        ui.label(RichText::new(tx("qfd-dica_cliques")).weak().small());
+        self.foco_conflito = alertas(ui, q);
         ui.add_space(10.0);
         self.editor(ui, q);
     }
@@ -301,6 +307,8 @@ impl Estado {
             (m.x >= x0 && m.x < x0 + w_mat && m.y >= y_sent && m.y < y_fim_mat)
                 .then(|| ((m.x - x0) / C) as usize)
         });
+        let conflito = self.foco_conflito;
+        let em_conflito = |t: usize| conflito.is_some_and(|(a, b)| a == t || b == t);
         let lin_foco = ponteiro.and_then(|m| {
             (m.y >= y_mat && m.y < y_fim_mat && m.x >= area.left() && m.x < xb + w_av)
                 .then(|| ((m.y - y_mat) / R) as usize)
@@ -339,6 +347,18 @@ impl Estado {
                         p.add(Shape::convex_polygon(losango, tinta(70), Stroke::NONE));
                     } else if foco {
                         p.add(Shape::convex_polygon(losango, tinta(24), Stroke::NONE));
+                    }
+                    if q.correlacao(a, b) < 0 {
+                        let forte = conflito == Some((a, b));
+                        p.add(Shape::closed_line(
+                            vec![
+                                c + vec2(0.0, -h + 3.0),
+                                c + vec2(h - 3.0, 0.0),
+                                c + vec2(0.0, h - 3.0),
+                                c + vec2(-h + 3.0, 0.0),
+                            ],
+                            Stroke::new(if forte { 2.6 } else { 1.6 }, VERMELHO),
+                        ));
                     }
                     simbolo_correlacao(&p, c, q.correlacao(a, b));
                     let resp = resp.on_hover_text(fx(
@@ -379,10 +399,62 @@ impl Estado {
         p.text(
             pos2(area.left() + 12.0, y_sent + 12.0),
             Align2::LEFT_TOP,
-            tx("qfd-como"),
+            tx("qfd-legenda_titulo"),
             pequena.clone(),
             fraco,
         );
+        // A legenda dentro do quadro: relações, correlações e sentido.
+        {
+            let x = area.left() + 22.0;
+            let linha_leg = |y: f32, itens: &[ItemLegenda]| {
+                let mut xx = x;
+                for (desenho, rot) in itens {
+                    desenho(&p, pos2(xx, y));
+                    let g = p.layout_no_wrap(rot.to_string(), pequena.clone(), texto);
+                    let w = g.size().x;
+                    p.galley(pos2(xx + 14.0, y - g.size().y / 2.0), g, texto);
+                    xx += 14.0 + w + 16.0;
+                }
+            };
+            let y0 = y_sent + 44.0;
+            linha_leg(
+                y0,
+                &[
+                    (&|p, c| simbolo_relacao(p, c, 9, COR_APP), tx("qfd-forte")),
+                    (&|p, c| simbolo_relacao(p, c, 3, COR_APP), tx("qfd-media")),
+                    (
+                        &|p, c| simbolo_relacao(p, c, 1, COR_APP),
+                        tx("qfd-fraca_rel"),
+                    ),
+                ],
+            );
+            linha_leg(
+                y0 + 28.0,
+                &[
+                    (&|p, c| simbolo_correlacao(p, c, 2), "++"),
+                    (&|p, c| simbolo_correlacao(p, c, 1), "+"),
+                    (&|p, c| simbolo_correlacao(p, c, -1), "−"),
+                    (&|p, c| simbolo_correlacao(p, c, -2), "−−"),
+                ],
+            );
+            linha_leg(
+                y0 + 56.0,
+                &[
+                    (
+                        &|p, c| simbolo_sentido(p, c, Sentido::Aumentar, COR_APP),
+                        tx("qfd-aumentar"),
+                    ),
+                    (
+                        &|p, c| simbolo_sentido(p, c, Sentido::Alvo, COR_APP),
+                        tx("qfd-no_alvo"),
+                    ),
+                    (
+                        &|p, c| simbolo_sentido(p, c, Sentido::Diminuir, COR_APP),
+                        tx("qfd-diminuir"),
+                    ),
+                ],
+            );
+        }
 
         let soltas = q.tecnicas_soltas();
         let ranking = q.ranking();
@@ -396,6 +468,12 @@ impl Estado {
             let sel = self.sel == Some(Sel::Tecnica(t));
             if sel {
                 p.rect_filled(col, CornerRadius::ZERO, tinta(70));
+            } else if em_conflito(t) {
+                p.rect_filled(
+                    col,
+                    CornerRadius::ZERO,
+                    Color32::from_rgba_unmultiplied(255, 115, 107, 40),
+                );
             } else if col_foco == Some(t) {
                 p.rect_filled(col, CornerRadius::ZERO, tinta(32));
             }
@@ -544,7 +622,7 @@ impl Estado {
             p.rect_filled(
                 Rect::from_center_size(rp.center(), vec2(30.0, 22.0)),
                 CornerRadius::same(11),
-                tinta(40 + 35 * peso),
+                tinta(25 + 45 * (peso - 1)),
             );
             p.text(
                 rp.center(),
@@ -767,11 +845,11 @@ impl Estado {
             let resp = ui.interact(rd, ui.id().with(("dif", t)), Sense::click());
             let d = q.tecnicas[t].dificuldade;
             for k in 0..5u8 {
-                let c = pos2(xc - 14.0 + f32::from(k) * 7.0, rd.center().y);
+                let c = pos2(xc - 16.0 + f32::from(k) * 8.0, rd.center().y);
                 if k < d {
-                    p.circle_filled(c, 2.8, AMARELO);
+                    p.circle_filled(c, 3.3, Color32::from_rgb(240, 150, 185));
                 } else {
-                    p.circle_stroke(c, 2.5, Stroke::new(1.0, fraco));
+                    p.circle_stroke(c, 3.0, Stroke::new(1.0, fraco));
                 }
             }
             if resp.on_hover_text(tx("qfd-dificuldade_ajuda")).clicked() {
@@ -942,67 +1020,29 @@ pub fn exemplo(q: &mut Qfd) {
     }
 }
 
-/// A legenda dos símbolos, desenhada com os mesmos traços da casa.
-fn legenda(ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
-        let item = |ui: &mut Ui, desenho: &dyn Fn(&egui::Painter, Pos2), texto: &str| {
-            let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
-            desenho(ui.painter(), r.center());
-            ui.label(RichText::new(texto).small());
-            ui.add_space(8.0);
-        };
-        item(
-            ui,
-            &|p, c| simbolo_relacao(p, c, 9, COR_APP),
-            tx("qfd-forte"),
-        );
-        item(
-            ui,
-            &|p, c| simbolo_relacao(p, c, 3, COR_APP),
-            tx("qfd-media"),
-        );
-        item(
-            ui,
-            &|p, c| simbolo_relacao(p, c, 1, COR_APP),
-            tx("qfd-fraca_rel"),
-        );
-        ui.separator();
-        item(ui, &|p, c| simbolo_correlacao(p, c, 2), "++");
-        item(ui, &|p, c| simbolo_correlacao(p, c, 1), "+");
-        item(ui, &|p, c| simbolo_correlacao(p, c, -1), "−");
-        item(ui, &|p, c| simbolo_correlacao(p, c, -2), "−−");
-        ui.separator();
-        item(
-            ui,
-            &|p, c| simbolo_sentido(p, c, Sentido::Aumentar, COR_APP),
-            tx("qfd-aumentar"),
-        );
-        item(
-            ui,
-            &|p, c| simbolo_sentido(p, c, Sentido::Alvo, COR_APP),
-            tx("qfd-no_alvo"),
-        );
-        item(
-            ui,
-            &|p, c| simbolo_sentido(p, c, Sentido::Diminuir, COR_APP),
-            tx("qfd-diminuir"),
-        );
-    });
-    ui.label(RichText::new(tx("qfd-dica_cliques")).weak().small());
-}
-
-/// Os conflitos do telhado: melhorar uma característica piora a outra.
-fn alertas(ui: &mut Ui, q: &Qfd) {
-    let conflitos = q.conflitos();
-    if conflitos.is_empty() {
-        return;
+/// Os conflitos do telhado num cartão âmbar, um por par. Devolve o par sob o ponteiro.
+fn alertas(ui: &mut Ui, q: &Qfd) -> Option<(usize, usize)> {
+    let mut foco = None;
+    for (a, b) in q.conflitos() {
+        let r = egui::Frame::new()
+            .fill(Color32::from_rgba_unmultiplied(250, 204, 89, 22))
+            .stroke(Stroke::new(1.2, AMARELO))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    crate::visual::aviso(ui.painter(), r.center(), 16.0);
+                    ui.label(fx(
+                        "qfd-conflito",
+                        &[("a", sx(nome_tec(q, a))), ("b", sx(nome_tec(q, b)))],
+                    ));
+                });
+            });
+        if r.response.hovered() {
+            foco = Some((a, b));
+        }
+        ui.add_space(4.0);
     }
-    let pares: Vec<String> = conflitos
-        .iter()
-        .map(|(a, b)| format!("{} × {}", nome_tec(q, *a), nome_tec(q, *b)))
-        .collect();
-    ui.colored_label(
-        VERMELHO,
-        fx("qfd-conflitos", &[("pares", sx(pares.join(", ")))]),
-    );
+    foco
 }

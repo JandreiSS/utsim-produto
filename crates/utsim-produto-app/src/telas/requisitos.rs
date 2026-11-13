@@ -13,7 +13,7 @@ use super::Msg;
 use crate::app::{Tela, hoje};
 use crate::texto::{fx, sx, tx};
 use crate::visual::tinta;
-use crate::widgets::{self, escolha, opcional, titulo};
+use crate::widgets::{self, escolha, titulo};
 
 #[derive(Default)]
 pub struct Estado {
@@ -24,6 +24,8 @@ pub struct Estado {
     resumo: String,
     novo_pedido: String,
     pedido_sel: Option<Id>,
+    /// O requisito com a exclusão pedida, à espera da confirmação.
+    confirmar_excluir: Option<Id>,
     /// A tela pede para ir a outra (clique num requisito da rastreabilidade).
     pub ir_para: Option<Tela>,
 }
@@ -122,39 +124,61 @@ impl Estado {
         let mut excluir = false;
         let mut novo_id_spec = false;
         let mut novo_id_verif = false;
+        let confirmando = self.confirmar_excluir == Some(id);
         let r = p.requisito_mut(id).expect("existe");
         let congelado = r.estado.congelado();
-        ui.heading(format!("{} · v{}", r.codigo, r.versao));
+        ui.horizontal(|ui| {
+            ui.heading(format!("{} · v{}", r.codigo, r.versao));
+            ui.add_space(8.0);
+            crate::visual::pilula(
+                ui,
+                widgets::nome_estado(r.estado),
+                crate::visual::cor_estado(r.estado),
+            );
+        });
         if congelado {
-            ui.colored_label(Color32::from_rgb(250, 204, 89), tx("req-congelado"));
+            ui.colored_label(crate::visual::AMARELO, tx("req-congelado"));
         }
+        widgets::secao(ui, tx("req-sec_identificacao"));
+        let rotulo = |ui: &mut Ui, t: &str| {
+            ui.allocate_ui_with_layout(
+                vec2(150.0, 22.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_width(150.0);
+                    ui.label(RichText::new(t).weak());
+                },
+            );
+        };
         ui.add_enabled_ui(!congelado, |ui| {
             egui::Grid::new("req_campos")
+                .striped(false)
                 .num_columns(2)
-                .spacing([10.0, 6.0])
+                .spacing([8.0, 6.0])
                 .show(ui, |ui| {
-                    ui.label(tx("req-campo_titulo"));
-                    ui.add_sized([420.0, 22.0], egui::TextEdit::singleline(&mut r.titulo));
+                    rotulo(ui, tx("req-campo_titulo"));
+                    ui.add_sized([440.0, 22.0], egui::TextEdit::singleline(&mut r.titulo));
                     ui.end_row();
-                    ui.label(tx("req-campo_tipo"));
-                    escolha(
-                        ui,
-                        "tipo",
-                        &mut r.tipo,
-                        &TipoRequisito::TODOS,
-                        widgets::nome_tipo_req,
-                    );
+                    rotulo(ui, tx("req-campo_tipo"));
+                    ui.horizontal(|ui| {
+                        escolha(
+                            ui,
+                            "tipo",
+                            &mut r.tipo,
+                            &TipoRequisito::TODOS,
+                            widgets::nome_tipo_req,
+                        );
+                        ui.label(RichText::new(tx("req-campo_prioridade")).weak());
+                        escolha(
+                            ui,
+                            "prio",
+                            &mut r.prioridade,
+                            &Prioridade::TODAS,
+                            widgets::nome_prioridade,
+                        );
+                    });
                     ui.end_row();
-                    ui.label(tx("req-campo_prioridade"));
-                    escolha(
-                        ui,
-                        "prio",
-                        &mut r.prioridade,
-                        &Prioridade::TODAS,
-                        widgets::nome_prioridade,
-                    );
-                    ui.end_row();
-                    ui.label(tx("req-campo_pai"));
+                    rotulo(ui, tx("req-campo_pai"));
                     let atual = r
                         .pai
                         .and_then(|x| pais.iter().find(|(i, _)| *i == x))
@@ -176,27 +200,27 @@ impl Estado {
                             }
                         });
                     ui.end_row();
-                    ui.label(tx("req-campo_fonte"));
-                    ui.add_sized([420.0, 22.0], egui::TextEdit::singleline(&mut r.fonte));
+                    rotulo(ui, tx("req-campo_fonte"));
+                    ui.add_sized([440.0, 22.0], egui::TextEdit::singleline(&mut r.fonte));
                     ui.end_row();
-                    ui.label(tx("req-campo_texto"));
+                    rotulo(ui, tx("req-campo_texto"));
                     ui.add(
                         egui::TextEdit::multiline(&mut r.texto)
                             .desired_rows(3)
-                            .desired_width(420.0),
+                            .desired_width(440.0),
                     );
                     ui.end_row();
-                    ui.label(tx("req-campo_criterio"));
+                    rotulo(ui, tx("req-campo_criterio"));
                     ui.add(
                         egui::TextEdit::multiline(&mut r.criterio_aceitacao)
                             .desired_rows(2)
-                            .desired_width(420.0),
+                            .desired_width(440.0),
                     );
                     ui.end_row();
                 });
         });
         ui.horizontal(|ui| {
-            ui.label(tx("req-campo_estado"));
+            rotulo(ui, tx("req-campo_estado"));
             escolha(
                 ui,
                 "estado",
@@ -204,155 +228,168 @@ impl Estado {
                 &EstadoRequisito::TODOS,
                 widgets::nome_estado,
             );
-            if ui.button(tx("req-excluir")).clicked() {
-                excluir = true;
-            }
         });
 
-        ui.add_space(10.0);
-        ui.strong(tx("req-especificacoes"));
+        widgets::secao(ui, tx("req-especificacoes"));
         ui.add_enabled_ui(!congelado, |ui| {
             let mut tirar = None;
-            egui::Grid::new("specs")
-                .striped(true)
-                .num_columns(7)
-                .show(ui, |ui| {
-                    for h in [
-                        "req-spec_descricao",
-                        "req-spec_alvo",
-                        "req-spec_lie",
-                        "req-spec_lse",
-                        "req-spec_unidade",
-                        "req-spec_caracteristica",
-                        "",
-                    ] {
-                        ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
-                    }
-                    ui.end_row();
-                    for (k, e) in r.especificacoes.iter_mut().enumerate() {
-                        ui.push_id(("spec", e.id), |ui| {
-                            ui.add_sized(
-                                [180.0, 22.0],
-                                egui::TextEdit::singleline(&mut e.descricao),
+            if r.especificacoes.is_empty() {
+                ui.label(RichText::new(tx("req-sem_spec")).weak());
+            } else {
+                egui::Grid::new("specs")
+                    .num_columns(7)
+                    .spacing([6.0, 4.0])
+                    .show(ui, |ui| {
+                        for h in [
+                            "req-spec_descricao",
+                            "req-spec_alvo",
+                            "req-spec_lie",
+                            "req-spec_lse",
+                            "req-spec_unidade",
+                            "req-spec_caracteristica",
+                            "",
+                        ] {
+                            ui.label(
+                                RichText::new(if h.is_empty() { "" } else { tx(h) })
+                                    .small()
+                                    .weak(),
                             );
-                        });
-                        ui.push_id(("alvo", e.id), |ui| {
-                            ui.horizontal(|ui| opcional(ui, &mut e.alvo, 0.0))
-                        });
-                        ui.push_id(("lie", e.id), |ui| {
-                            ui.horizontal(|ui| opcional(ui, &mut e.lie, 0.0))
-                        });
-                        ui.push_id(("lse", e.id), |ui| {
-                            ui.horizontal(|ui| opcional(ui, &mut e.lse, 0.0))
-                        });
-                        ui.push_id(("un", e.id), |ui| {
-                            ui.add_sized([50.0, 22.0], egui::TextEdit::singleline(&mut e.unidade));
-                        });
-                        let atual = e
-                            .caracteristica
-                            .and_then(|c| caracteristicas.iter().find(|(i, _)| *i == c))
-                            .map_or("—".to_string(), |(_, n)| n.clone());
-                        egui::ComboBox::from_id_salt(("car", e.id))
-                            .selected_text(atual)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut e.caracteristica, None, "—");
-                                for (i, n) in &caracteristicas {
-                                    ui.selectable_value(&mut e.caracteristica, Some(*i), n);
-                                }
-                            });
-                        if ui.small_button("×").clicked() {
-                            tirar = Some(k);
                         }
                         ui.end_row();
-                    }
-                });
+                        for (k, e) in r.especificacoes.iter_mut().enumerate() {
+                            ui.push_id(("spec", e.id), |ui| {
+                                ui.add_sized(
+                                    [230.0, 22.0],
+                                    egui::TextEdit::singleline(&mut e.descricao)
+                                        .hint_text(tx("req-spec_descricao_dica")),
+                                );
+                            });
+                            widgets::numero_opcional(ui, ("alvo", e.id), &mut e.alvo, 64.0);
+                            widgets::numero_opcional(ui, ("lie", e.id), &mut e.lie, 64.0);
+                            widgets::numero_opcional(ui, ("lse", e.id), &mut e.lse, 64.0);
+                            ui.push_id(("un", e.id), |ui| {
+                                ui.add_sized(
+                                    [50.0, 22.0],
+                                    egui::TextEdit::singleline(&mut e.unidade),
+                                );
+                            });
+                            let atual = e
+                                .caracteristica
+                                .and_then(|c| caracteristicas.iter().find(|(i, _)| *i == c))
+                                .map_or("—".to_string(), |(_, n)| n.clone());
+                            egui::ComboBox::from_id_salt(("car", e.id))
+                                .selected_text(atual)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut e.caracteristica, None, "—");
+                                    for (i, n) in &caracteristicas {
+                                        ui.selectable_value(&mut e.caracteristica, Some(*i), n);
+                                    }
+                                });
+                            if ui.small_button("×").clicked() {
+                                tirar = Some(k);
+                            }
+                            ui.end_row();
+                        }
+                    });
+                ui.label(RichText::new(tx("req-spec_vazio_ajuda")).small().weak());
+            }
             if let Some(k) = tirar {
                 r.especificacoes.remove(k);
             }
-            if ui.button(tx("req-nova_spec")).clicked() {
+            if ui.button(format!("+ {}", tx("req-nova_spec"))).clicked() {
                 novo_id_spec = true;
             }
         });
 
-        ui.add_space(10.0);
-        ui.strong(tx("req-verificacoes"));
+        widgets::secao(ui, tx("req-verificacoes"));
         let specs: Vec<(Id, String)> = r
             .especificacoes
             .iter()
             .map(|e| (e.id, e.descricao.clone()))
             .collect();
         let mut tirar = None;
-        egui::Grid::new("verifs")
-            .striped(true)
-            .num_columns(7)
-            .show(ui, |ui| {
-                for h in [
-                    "req-ver_metodo",
-                    "req-ver_descricao",
-                    "req-ver_spec",
-                    "req-ver_resultado",
-                    "req-ver_data",
-                    "req-ver_responsavel",
-                    "",
-                ] {
-                    ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
-                }
-                ui.end_row();
-                for (k, v) in r.verificacoes.iter_mut().enumerate() {
-                    escolha(
-                        ui,
-                        ("met", v.id),
-                        &mut v.metodo,
-                        &MetodoVerificacao::TODOS,
-                        widgets::nome_metodo,
-                    );
-                    ui.push_id(("vd", v.id), |ui| {
-                        ui.add_sized([180.0, 22.0], egui::TextEdit::singleline(&mut v.descricao));
-                    });
-                    let atual = v
-                        .especificacao
-                        .and_then(|c| specs.iter().find(|(i, _)| *i == c))
-                        .map_or(tx("req-ver_todo"), |(_, n)| n.as_str())
-                        .to_string();
-                    egui::ComboBox::from_id_salt(("vs", v.id))
-                        .selected_text(atual)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut v.especificacao, None, tx("req-ver_todo"));
-                            for (i, n) in &specs {
-                                ui.selectable_value(&mut v.especificacao, Some(*i), n);
-                            }
-                        });
-                    escolha(
-                        ui,
-                        ("res", v.id),
-                        &mut v.resultado,
-                        &Resultado::TODOS,
-                        widgets::nome_resultado,
-                    );
-                    ui.push_id(("vdt", v.id), |ui| {
-                        ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut v.data));
-                    });
-                    ui.push_id(("vr", v.id), |ui| {
-                        ui.add_sized(
-                            [100.0, 22.0],
-                            egui::TextEdit::singleline(&mut v.responsavel),
+        if r.verificacoes.is_empty() {
+            ui.label(RichText::new(tx("req-sem_verif")).weak());
+        }
+        for (k, v) in r.verificacoes.iter_mut().enumerate() {
+            let cor = match v.resultado {
+                Resultado::Passou => crate::visual::VERDE,
+                Resultado::Falhou => crate::visual::VERMELHO,
+                Resultado::Pendente => ui.visuals().weak_text_color(),
+            };
+            egui::Frame::new()
+                .fill(Color32::from_white_alpha(6))
+                .stroke(Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(cor.r(), cor.g(), cor.b(), 110),
+                ))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(560.0);
+                    ui.horizontal(|ui| {
+                        escolha(
+                            ui,
+                            ("met", v.id),
+                            &mut v.metodo,
+                            &MetodoVerificacao::TODOS,
+                            widgets::nome_metodo,
                         );
+                        ui.push_id(("vd", v.id), |ui| {
+                            ui.add_sized(
+                                [250.0, 22.0],
+                                egui::TextEdit::singleline(&mut v.descricao)
+                                    .hint_text(tx("req-ver_descricao")),
+                            );
+                        });
+                        escolha(
+                            ui,
+                            ("res", v.id),
+                            &mut v.resultado,
+                            &Resultado::TODOS,
+                            widgets::nome_resultado,
+                        );
+                        if ui.small_button("×").clicked() {
+                            tirar = Some(k);
+                        }
                     });
-                    if ui.small_button("×").clicked() {
-                        tirar = Some(k);
-                    }
-                    ui.end_row();
-                }
-            });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tx("req-ver_spec")).small().weak());
+                        let atual = v
+                            .especificacao
+                            .and_then(|c| specs.iter().find(|(i, _)| *i == c))
+                            .map_or(tx("req-ver_todo"), |(_, n)| n.as_str())
+                            .to_string();
+                        egui::ComboBox::from_id_salt(("vs", v.id))
+                            .selected_text(atual)
+                            .width(200.0)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut v.especificacao, None, tx("req-ver_todo"));
+                                for (i, n) in &specs {
+                                    ui.selectable_value(&mut v.especificacao, Some(*i), n);
+                                }
+                            });
+                        ui.label(RichText::new(tx("req-ver_data")).small().weak());
+                        ui.push_id(("vdt", v.id), |ui| widgets::campo_data(ui, &mut v.data));
+                        ui.label(RichText::new(tx("req-ver_responsavel")).small().weak());
+                        ui.push_id(("vr", v.id), |ui| {
+                            ui.add_sized(
+                                [110.0, 22.0],
+                                egui::TextEdit::singleline(&mut v.responsavel),
+                            );
+                        });
+                    });
+                });
+            ui.add_space(4.0);
+        }
         if let Some(k) = tirar {
             r.verificacoes.remove(k);
         }
-        if ui.button(tx("req-nova_verif")).clicked() {
+        if ui.button(format!("+ {}", tx("req-nova_verif"))).clicked() {
             novo_id_verif = true;
         }
 
-        ui.add_space(10.0);
-        ui.strong(tx("req-historico"));
+        widgets::secao(ui, tx("req-historico"));
         if r.historico.is_empty() {
             ui.label(RichText::new(tx("req-sem_historico")).weak());
         }
@@ -377,6 +414,29 @@ impl Estado {
                     .clicked();
             });
         }
+
+        // Excluir fica no fim e pede confirmação.
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            if confirmando {
+                ui.label(RichText::new(tx("req-confirmar_excluir")).color(crate::visual::VERMELHO));
+                if crate::visual::botao_cor(ui, tx("req-excluir"), crate::visual::VERMELHO, true)
+                    .clicked()
+                {
+                    excluir = true;
+                    self.confirmar_excluir = None;
+                }
+                if ui.button(tx("req-cancelar")).clicked() {
+                    self.confirmar_excluir = None;
+                }
+            } else if ui
+                .add(egui::Button::new(RichText::new(tx("req-excluir")).weak()).frame(false))
+                .on_hover_text(tx("req-excluir_ajuda"))
+                .clicked()
+            {
+                self.confirmar_excluir = Some(id);
+            }
+        });
 
         // Agora, com o requisito solto, as mudanças que pedem o projeto inteiro.
         if let Some(pai) = novo_pai
@@ -818,16 +878,29 @@ impl Estado {
             pnt.text(
                 pos2(corpo.right() - 8.0, corpo.bottom() - 9.0),
                 Align2::RIGHT_CENTER,
-                format!(
-                    "{} · {}/{}",
-                    r.especificacoes.len(),
-                    ok,
-                    r.verificacoes.len()
+                fx(
+                    "req-contagem",
+                    &[
+                        ("spec", (r.especificacoes.len() as i64).into()),
+                        ("ok", (ok as i64).into()),
+                        ("ver", (r.verificacoes.len() as i64).into()),
+                    ],
                 ),
                 FontId::proportional(11.0),
-                fraco,
+                if r.verificacoes
+                    .iter()
+                    .any(|v| v.resultado == Resultado::Falhou)
+                {
+                    crate::visual::VERMELHO
+                } else {
+                    fraco
+                },
             );
-            let resp = resp.on_hover_text(tx("req-dica_arrastar"));
+            let resp = resp.on_hover_text(format!(
+                "{}\n{}",
+                tx("req-contagem_ajuda"),
+                tx("req-dica_arrastar")
+            ));
             if resp.clicked() {
                 self.sel = Some(id);
                 self.resumo.clear();
