@@ -33,6 +33,8 @@ pub enum Tela {
 pub struct NovoProjeto {
     pub nome: String,
     pub pasta: String,
+    /// Começar com o modelo de fases APQP em vez do padrão.
+    pub apqp: bool,
 }
 
 pub struct App {
@@ -50,6 +52,7 @@ pub struct App {
     pub novo: Option<NovoProjeto>,
     pub requisitos: telas::requisitos::Estado,
     pub fases: telas::fases::Estado,
+    pub qfd: telas::qfd::Estado,
     pub estrutura: telas::estrutura::Estado,
     pub roteiros: telas::roteiros::Estado,
     pub simulacao: telas::simulacao::Estado,
@@ -81,6 +84,7 @@ impl App {
             novo: None,
             requisitos: Default::default(),
             fases: Default::default(),
+            qfd: Default::default(),
             estrutura: Default::default(),
             roteiros: Default::default(),
             simulacao: Default::default(),
@@ -112,7 +116,7 @@ impl App {
                 self.pasta = Some(p.to_path_buf());
                 self.lembrar(p);
                 self.tela = Tela::Requisitos;
-                self.avisar(fx("app-aberto", &[("pasta", sx(p.display().to_string()))]));
+                self.mensagem.clear();
                 true
             }
             Err(e) => {
@@ -130,7 +134,12 @@ impl App {
 
     /// Cria um projeto na pasta (com as fases padrão na língua de agora).
     pub fn criar(&mut self, p: &Path, nome: &str) -> bool {
-        let proj = Projeto::novo(nome, fases_padrao());
+        self.criar_com(p, nome, fases_padrao())
+    }
+
+    /// Cria um projeto na pasta com o modelo de fases dado.
+    pub fn criar_com(&mut self, p: &Path, nome: &str, fases: ModeloFases) -> bool {
+        let proj = Projeto::novo(nome, fases);
         match pasta::criar(p, &proj) {
             Ok(()) => self.abrir(p),
             Err(e) => {
@@ -190,6 +199,7 @@ impl App {
     }
 
     pub fn draw(&mut self, ui: &mut egui::Ui) {
+        self.atalhos(ui.ctx());
         egui::Panel::left("navegacao")
             .default_size(utsim_ui_tema::navegacao::LARGURA)
             .resizable(false)
@@ -215,7 +225,7 @@ impl App {
                         telas::requisitos::rastreabilidade(ui, proj, &mut self.requisitos)
                     }
                     Tela::Mudancas => msg = self.requisitos.mudancas(ui, proj, &autor),
-                    Tela::Qfd => telas::qfd::ui(ui, proj),
+                    Tela::Qfd => self.qfd.ui(ui, proj),
                     Tela::Fases => msg = self.fases.ui(ui, proj, &autor),
                     Tela::Estrutura => msg = self.estrutura.estrutura(ui, proj),
                     Tela::Variantes => self.estrutura.variantes(ui, proj),
@@ -243,12 +253,17 @@ impl App {
         ui.horizontal(|ui| {
             if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
                 let gravado = self.salvo.as_ref() == Some(proj);
-                ui.label(RichText::new(p.display().to_string()).weak());
-                ui.label(if gravado {
-                    RichText::new(tx("app-gravado")).weak()
+                let nome = p.file_name().map_or_else(
+                    || p.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                );
+                ui.label(RichText::new(nome).weak())
+                    .on_hover_text(p.display().to_string());
+                if gravado {
+                    ui.colored_label(crate::visual::VERDE, tx("app-gravado"));
                 } else {
-                    RichText::new(tx("app-gravando"))
-                });
+                    ui.label(tx("app-gravando"));
+                }
                 if proj.revisao > 0 {
                     ui.label(
                         RichText::new(fx("app-revisao_n", &[("n", (proj.revisao as i64).into())]))
@@ -338,8 +353,44 @@ impl App {
                 {
                     self.gravar_revisao();
                 }
+                ui.label(RichText::new(tx("app-atalhos")).small().weak())
+                    .on_hover_text(tx("app-atalhos_ajuda"));
             }
         });
+    }
+
+    /// Os atalhos: Ctrl+S grava agora, Ctrl+Shift+S grava uma revisão, Ctrl+1 a Ctrl+9
+    /// trocam de tela na ordem da barra lateral.
+    fn atalhos(&mut self, ctx: &egui::Context) {
+        if self.projeto.is_none() {
+            return;
+        }
+        use egui::{Key, KeyboardShortcut, Modifiers};
+        let rev = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+        let gravar = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+        if ctx.input_mut(|i| i.consume_shortcut(&rev)) {
+            self.gravar_revisao();
+        } else if ctx.input_mut(|i| i.consume_shortcut(&gravar)) {
+            self.gravar_se_mudou();
+            self.avisar(tx("app-gravado_agora"));
+        }
+        const TELAS: [(egui::Key, Tela); 9] = [
+            (Key::Num1, Tela::Requisitos),
+            (Key::Num2, Tela::Rastreabilidade),
+            (Key::Num3, Tela::Mudancas),
+            (Key::Num4, Tela::Qfd),
+            (Key::Num5, Tela::Fases),
+            (Key::Num6, Tela::Estrutura),
+            (Key::Num7, Tela::Variantes),
+            (Key::Num8, Tela::Roteiros),
+            (Key::Num9, Tela::Simulacao),
+        ];
+        for (k, t) in TELAS {
+            if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, k)))
+            {
+                self.tela = t;
+            }
+        }
     }
 
     fn abertura(&mut self, ui: &mut egui::Ui) {
@@ -420,6 +471,7 @@ impl App {
                 self.novo = Some(NovoProjeto {
                     nome: String::new(),
                     pasta,
+                    apqp: false,
                 });
             }
             Some(Escolha::Acao("continuar")) => self.tela = Tela::Requisitos,
@@ -467,6 +519,13 @@ impl App {
                             &textos(),
                         );
                         ui.end_row();
+                        ui.label(tx("ab-fases"));
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut n.apqp, false, tx("fas-usar_padrao"));
+                            ui.selectable_value(&mut n.apqp, true, tx("fas-usar_apqp"))
+                                .on_hover_text(tx("fas-apqp_ajuda"));
+                        });
+                        ui.end_row();
                     });
                 let destino = destino_novo(&n);
                 if let Some(d) = &destino {
@@ -485,7 +544,8 @@ impl App {
             });
         if criar && let Some(d) = destino_novo(&n) {
             self.novo = None;
-            self.criar(&d, n.nome.trim());
+            let fases = if n.apqp { fases_apqp() } else { fases_padrao() };
+            self.criar_com(&d, n.nome.trim(), fases);
         } else if aberta {
             self.novo = Some(n);
         } else {
@@ -558,6 +618,37 @@ pub fn fases_padrao() -> ModeloFases {
             tx("fase-lancamento"),
             tx("fase-lancamento_objetivo"),
             &[tx("fase-lancamento_c1"), tx("fase-lancamento_c2")],
+        ),
+    ])
+}
+
+/// O modelo APQP (cinco fases) na língua de agora.
+pub fn fases_apqp() -> ModeloFases {
+    ModeloFases::com(&[
+        (
+            tx("apqp-1"),
+            tx("apqp-1_objetivo"),
+            &[tx("apqp-1_c1"), tx("apqp-1_c2"), tx("apqp-1_c3")],
+        ),
+        (
+            tx("apqp-2"),
+            tx("apqp-2_objetivo"),
+            &[tx("apqp-2_c1"), tx("apqp-2_c2"), tx("apqp-2_c3")],
+        ),
+        (
+            tx("apqp-3"),
+            tx("apqp-3_objetivo"),
+            &[tx("apqp-3_c1"), tx("apqp-3_c2"), tx("apqp-3_c3")],
+        ),
+        (
+            tx("apqp-4"),
+            tx("apqp-4_objetivo"),
+            &[tx("apqp-4_c1"), tx("apqp-4_c2"), tx("apqp-4_c3")],
+        ),
+        (
+            tx("apqp-5"),
+            tx("apqp-5_objetivo"),
+            &[tx("apqp-5_c1"), tx("apqp-5_c2")],
         ),
     ])
 }

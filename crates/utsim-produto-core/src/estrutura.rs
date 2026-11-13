@@ -165,6 +165,24 @@ impl Projeto {
         Ok(())
     }
 
+    /// Leva o componente `item` de `de` para `para`, com a mesma quantidade (arrastar e
+    /// soltar na árvore). Nada muda se o destino faria um ciclo.
+    pub fn mover_componente(&mut self, de: Id, para: Id, item: Id) -> Result<(), Erro> {
+        if de == para {
+            return Ok(());
+        }
+        let qtd = self
+            .item(de)
+            .and_then(|i| i.componentes.iter().find(|c| c.item == item))
+            .map(|c| c.quantidade)
+            .ok_or_else(|| Erro::Regra("o componente não está nesse item".into()))?;
+        self.adicionar_componente(para, item, qtd)?;
+        if let Some(i) = self.item_mut(de) {
+            i.componentes.retain(|c| c.item != item);
+        }
+        Ok(())
+    }
+
     /// Tira um item e todas as referências a ele (listas, variantes, operações).
     pub fn remover_item(&mut self, id: Id) {
         self.itens.retain(|i| i.id != id);

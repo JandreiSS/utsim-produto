@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText, Ui};
 use utsim_produto_core::Projeto;
-use utsim_produto_core::simulacao::{self, Config};
+use utsim_produto_core::simulacao::{self, Config, Linha};
 use utsim_ui_tema::arquivos::{self, Filtro, Tipo};
 
 use super::Msg;
@@ -38,6 +38,8 @@ impl Estado {
                 return None;
             }
             Ok(l) => {
+                diagrama(ui, &l, self.cfg.intervalo);
+                ui.add_space(8.0);
                 ui.strong(tx("sim-linha"));
                 egui::Grid::new("linha")
                     .striped(true)
@@ -128,7 +130,7 @@ impl Estado {
             .clicked()
         {
             let destino = PathBuf::from(self.destino.trim());
-            msg = Some(match simulacao::exportar(p, &self.cfg, &destino) {
+            msg = Some(match simulacao::exportar(p, &self.cfg, &destino, pasta) {
                 Ok(avisos) => {
                     self.avisos = avisos;
                     Ok(fx(
@@ -158,7 +160,7 @@ impl Estado {
             .clicked()
         {
             let alvo = PathBuf::from(self.existente.trim());
-            msg = Some(match simulacao::atualizar_arquivo(p, &alvo) {
+            msg = Some(match simulacao::atualizar_arquivo(p, &alvo, pasta) {
                 Ok(avisos) => {
                     self.avisos = avisos;
                     Ok(fx(
@@ -188,4 +190,205 @@ fn nome_arquivo(s: &str) -> String {
         .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
         .collect();
     if t.is_empty() { "produto".into() } else { t }
+}
+
+/// A carga estimada de cada recurso: tempo médio ponderado pela demanda das variantes,
+/// dividido pela capacidade e pelo intervalo entre chegadas (acima de 1, a fila cresce).
+pub fn cargas(l: &Linha, intervalo: f64) -> Vec<f64> {
+    let total: f64 = l.fluxos.iter().map(|f| f.demanda.max(0.0)).sum();
+    l.recursos
+        .iter()
+        .map(|r| {
+            let media: f64 = r
+                .tempos
+                .iter()
+                .zip(&l.fluxos)
+                .map(|(t, f)| {
+                    let peso = if total > 0.0 {
+                        f.demanda.max(0.0) / total
+                    } else {
+                        1.0 / l.fluxos.len().max(1) as f64
+                    };
+                    peso * t.as_ref().map_or(0.0, |d| d.mean())
+                })
+                .sum();
+            if intervalo > 0.0 {
+                media / (r.capacidade.max(1) as f64 * intervalo)
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+/// A linha desenhada: chegada, um bloco por recurso com a carga estimada (o gargalo em
+/// destaque) e a saída.
+fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
+    use eframe::egui::{Align2, CornerRadius, FontId, Rect, Sense, Shape, Stroke, pos2, vec2};
+    let carga = cargas(l, intervalo);
+    let gargalo = carga
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map(|(i, _)| i);
+    let w = 150.0;
+    let vao = 34.0;
+    let h = 92.0;
+    let n = l.recursos.len();
+    let largura = 2.0 * 96.0 + n as f32 * (w + vao) + vao;
+    egui::ScrollArea::horizontal()
+        .id_salt("diagrama")
+        .show(ui, |ui| {
+            let (area, _) = ui.allocate_exact_size(vec2(largura, h + 30.0), Sense::hover());
+            let p = ui.painter_at(area);
+            let texto = ui.visuals().text_color();
+            let fraco = ui.visuals().weak_text_color();
+            let y = area.top() + 10.0;
+            let seta = |de: f32, ate: f32| {
+                let m = y + h / 2.0;
+                p.line_segment([pos2(de, m), pos2(ate - 6.0, m)], Stroke::new(2.0, fraco));
+                p.add(Shape::convex_polygon(
+                    vec![
+                        pos2(ate, m),
+                        pos2(ate - 8.0, m - 5.0),
+                        pos2(ate - 8.0, m + 5.0),
+                    ],
+                    fraco,
+                    Stroke::NONE,
+                ));
+            };
+            // A chegada: um círculo com as variantes.
+            let c = pos2(area.left() + 46.0, y + h / 2.0);
+            p.circle_filled(c, 34.0, crate::visual::tinta(40));
+            p.circle_stroke(c, 34.0, Stroke::new(1.5, crate::COR_APP));
+            p.text(
+                c - vec2(0.0, 8.0),
+                Align2::CENTER_CENTER,
+                tx("sim-chegada"),
+                FontId::proportional(12.5),
+                texto,
+            );
+            p.text(
+                c + vec2(0.0, 10.0),
+                Align2::CENTER_CENTER,
+                fx(
+                    "sim-a_cada",
+                    &[(
+                        "t",
+                        sx(utsim_idiomas::marca_decimal(&format!("{intervalo:.1}"))),
+                    )],
+                ),
+                FontId::proportional(11.0),
+                fraco,
+            );
+            let mut x = area.left() + 96.0;
+            for (i, r) in l.recursos.iter().enumerate() {
+                seta(x - 16.0, x + vao - 4.0);
+                x += vao;
+                let caixa = Rect::from_min_size(pos2(x, y), vec2(w, h));
+                let rho = carga[i];
+                let cor = if rho >= 1.0 {
+                    crate::visual::VERMELHO
+                } else if rho >= 0.85 {
+                    crate::visual::AMARELO
+                } else {
+                    crate::visual::VERDE
+                };
+                let eh_gargalo = gargalo == Some(i) && rho > 0.0;
+                p.rect(
+                    caixa,
+                    CornerRadius::same(10),
+                    if eh_gargalo {
+                        crate::visual::tinta(70)
+                    } else {
+                        crate::visual::tinta(22)
+                    },
+                    Stroke::new(
+                        if eh_gargalo { 2.2 } else { 1.2 },
+                        if eh_gargalo {
+                            crate::COR_APP
+                        } else {
+                            crate::visual::tinta(140)
+                        },
+                    ),
+                    egui::StrokeKind::Inside,
+                );
+                // A fila: pequenos quadrados à esquerda.
+                for k in 0..3 {
+                    let q = Rect::from_min_size(
+                        pos2(caixa.left() + 10.0 + k as f32 * 9.0, caixa.top() + 12.0),
+                        vec2(7.0, 7.0),
+                    );
+                    p.rect_filled(q, CornerRadius::same(1), fraco);
+                }
+                p.text(
+                    pos2(caixa.left() + 12.0, caixa.top() + 36.0),
+                    Align2::LEFT_CENTER,
+                    &r.nome,
+                    FontId::proportional(14.5),
+                    texto,
+                );
+                if r.capacidade > 1 {
+                    p.text(
+                        pos2(caixa.right() - 10.0, caixa.top() + 15.0),
+                        Align2::RIGHT_CENTER,
+                        format!("× {}", r.capacidade),
+                        FontId::proportional(12.0),
+                        fraco,
+                    );
+                }
+                let barra = Rect::from_min_size(
+                    pos2(caixa.left() + 12.0, caixa.top() + 56.0),
+                    vec2(w - 24.0, 8.0),
+                );
+                p.rect_filled(
+                    barra,
+                    CornerRadius::same(4),
+                    egui::Color32::from_black_alpha(90),
+                );
+                p.rect_filled(
+                    Rect::from_min_size(
+                        barra.min,
+                        vec2(barra.width() * rho.min(1.0) as f32, barra.height()),
+                    ),
+                    CornerRadius::same(4),
+                    cor,
+                );
+                p.text(
+                    pos2(caixa.left() + 12.0, caixa.bottom() - 13.0),
+                    Align2::LEFT_CENTER,
+                    fx("sim-carga", &[("pct", sx(format!("{:.0}", 100.0 * rho)))]),
+                    FontId::proportional(11.5),
+                    cor,
+                );
+                if eh_gargalo {
+                    p.text(
+                        pos2(caixa.center().x, caixa.bottom() + 12.0),
+                        Align2::CENTER_CENTER,
+                        tx("sim-gargalo"),
+                        FontId::proportional(12.0),
+                        crate::COR_APP,
+                    );
+                }
+                x += w;
+            }
+            seta(x + 4.0, x + vao - 4.0);
+            x += vao;
+            let s = Rect::from_min_size(pos2(x, y + h / 2.0 - 24.0), vec2(80.0, 48.0));
+            p.rect(
+                s,
+                CornerRadius::same(24),
+                crate::visual::tinta(40),
+                Stroke::new(1.5, crate::COR_APP),
+                egui::StrokeKind::Inside,
+            );
+            p.text(
+                s.center(),
+                Align2::CENTER_CENTER,
+                tx("sim-saida"),
+                FontId::proportional(12.5),
+                texto,
+            );
+        });
+    ui.label(egui::RichText::new(tx("sim-carga_ajuda")).weak().small());
 }

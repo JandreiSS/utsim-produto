@@ -1,5 +1,11 @@
-//! A casa da qualidade (QFD): necessidades do cliente com peso × características técnicas,
-//! a relação entre elas (0, 1, 3 ou 9) e a importância técnica que sai disso.
+//! A casa da qualidade (QFD):
+//!
+//! - as necessidades do cliente (linhas), com peso de 1 a 5;
+//! - as características técnicas (colunas), com sentido de melhoria, alvo e dificuldade;
+//! - a relação entre elas (0, 1, 3 ou 9) e a importância técnica que sai disso;
+//! - o telhado: a correlação entre as características técnicas (de −2 a +2);
+//! - a avaliação competitiva: a nota (1 a 5) do nosso produto e dos concorrentes em cada
+//!   necessidade, e a meta.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +19,17 @@ pub enum Sentido {
     Diminuir,
 }
 
+impl Sentido {
+    /// O próximo no ciclo de clique.
+    pub fn proximo(self) -> Sentido {
+        match self {
+            Sentido::Aumentar => Sentido::Alvo,
+            Sentido::Alvo => Sentido::Diminuir,
+            Sentido::Diminuir => Sentido::Aumentar,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Necessidade {
     pub texto: String,
@@ -21,6 +38,12 @@ pub struct Necessidade {
     /// O requisito do cliente ligado, se houver.
     #[serde(default)]
     pub requisito: Option<crate::Id>,
+    /// A nota de cada concorrente (na ordem de [`Qfd::concorrentes`]), de 1 a 5; 0: sem nota.
+    #[serde(default)]
+    pub avaliacoes: Vec<u8>,
+    /// A nota que queremos alcançar (0: sem meta).
+    #[serde(default)]
+    pub meta: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -30,6 +53,12 @@ pub struct CaracteristicaTecnica {
     pub unidade: String,
     #[serde(default)]
     pub sentido: Sentido,
+    /// O valor-alvo (texto livre: "≤ 12", "350").
+    #[serde(default)]
+    pub alvo: String,
+    /// A dificuldade técnica, de 1 a 5 (0: não avaliada).
+    #[serde(default)]
+    pub dificuldade: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -39,18 +68,34 @@ pub struct Qfd {
     /// `relacao[n][t]`: 0, 1, 3 ou 9.
     #[serde(default)]
     pub relacao: Vec<Vec<u8>>,
+    /// `correlacao[a][b]` (com `a < b`): de −2 (forte negativa) a +2 (forte positiva).
+    #[serde(default)]
+    pub correlacao: Vec<Vec<i8>>,
+    /// O nosso produto e os concorrentes da avaliação competitiva (o primeiro é o nosso).
+    #[serde(default)]
+    pub concorrentes: Vec<String>,
 }
 
 /// Os valores aceitos numa célula.
 pub const FORCAS: [u8; 4] = [0, 1, 3, 9];
+/// O ciclo de clique de uma correlação do telhado.
+pub const CORRELACOES: [i8; 5] = [0, 2, 1, -1, -2];
 
 impl Qfd {
-    /// Acerta o tamanho da matriz às listas (células novas valem 0).
+    /// Acerta o tamanho das matrizes às listas (o que é novo vale 0).
     pub fn ajustar(&mut self) {
         let t = self.tecnicas.len();
         self.relacao.resize(self.necessidades.len(), Vec::new());
         for linha in &mut self.relacao {
             linha.resize(t, 0);
+        }
+        self.correlacao.resize(t, Vec::new());
+        for linha in &mut self.correlacao {
+            linha.resize(t, 0);
+        }
+        let c = self.concorrentes.len();
+        for n in &mut self.necessidades {
+            n.avaliacoes.resize(c, 0);
         }
     }
 
@@ -60,6 +105,101 @@ impl Qfd {
             .and_then(|l| l.get(t))
             .copied()
             .unwrap_or(0)
+    }
+
+    /// Troca a relação pela seguinte do ciclo 0 → 1 → 3 → 9 → 0.
+    pub fn ciclar_relacao(&mut self, n: usize, t: usize) {
+        self.ajustar();
+        if let Some(c) = self.relacao.get_mut(n).and_then(|l| l.get_mut(t)) {
+            let k = FORCAS.iter().position(|x| x == c).unwrap_or(0);
+            *c = FORCAS[(k + 1) % FORCAS.len()];
+        }
+    }
+
+    /// A correlação entre duas características técnicas (simétrica; 0 com ela mesma).
+    pub fn correlacao(&self, a: usize, b: usize) -> i8 {
+        if a == b {
+            return 0;
+        }
+        let (a, b) = (a.min(b), a.max(b));
+        self.correlacao
+            .get(a)
+            .and_then(|l| l.get(b))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Troca a correlação pela seguinte do ciclo 0 → ++ → + → − → −− → 0.
+    pub fn ciclar_correlacao(&mut self, a: usize, b: usize) {
+        if a == b {
+            return;
+        }
+        self.ajustar();
+        let (a, b) = (a.min(b), a.max(b));
+        if let Some(c) = self.correlacao.get_mut(a).and_then(|l| l.get_mut(b)) {
+            let k = CORRELACOES.iter().position(|x| x == c).unwrap_or(0);
+            *c = CORRELACOES[(k + 1) % CORRELACOES.len()];
+        }
+    }
+
+    pub fn adicionar_necessidade(&mut self, texto: &str, peso: u8, requisito: Option<crate::Id>) {
+        self.necessidades.push(Necessidade {
+            texto: texto.to_string(),
+            peso: peso.clamp(1, 5),
+            requisito,
+            ..Default::default()
+        });
+        self.ajustar();
+    }
+
+    pub fn remover_necessidade(&mut self, n: usize) {
+        if n < self.necessidades.len() {
+            self.necessidades.remove(n);
+            if n < self.relacao.len() {
+                self.relacao.remove(n);
+            }
+        }
+        self.ajustar();
+    }
+
+    pub fn adicionar_tecnica(&mut self, nome: &str) {
+        self.tecnicas.push(CaracteristicaTecnica {
+            nome: nome.to_string(),
+            ..Default::default()
+        });
+        self.ajustar();
+    }
+
+    /// Tira a coluna `t` da relação e a linha e a coluna `t` do telhado.
+    pub fn remover_tecnica(&mut self, t: usize) {
+        if t >= self.tecnicas.len() {
+            return;
+        }
+        self.ajustar();
+        self.tecnicas.remove(t);
+        for l in &mut self.relacao {
+            l.remove(t);
+        }
+        self.correlacao.remove(t);
+        for l in &mut self.correlacao {
+            l.remove(t);
+        }
+    }
+
+    pub fn adicionar_concorrente(&mut self, nome: &str) {
+        self.concorrentes.push(nome.to_string());
+        self.ajustar();
+    }
+
+    pub fn remover_concorrente(&mut self, c: usize) {
+        if c >= self.concorrentes.len() {
+            return;
+        }
+        self.ajustar();
+        self.concorrentes.remove(c);
+        for n in &mut self.necessidades {
+            n.avaliacoes.remove(c);
+        }
     }
 
     /// A importância de cada característica técnica: soma de peso × relação.
@@ -84,10 +224,43 @@ impl Qfd {
             .collect()
     }
 
+    /// A ordem das características técnicas da mais importante para a menos (1 é a primeira).
+    pub fn ranking(&self) -> Vec<usize> {
+        let imp = self.importancia();
+        let mut idx: Vec<usize> = (0..imp.len()).collect();
+        idx.sort_by(|a, b| imp[*b].total_cmp(&imp[*a]).then(a.cmp(b)));
+        let mut pos = vec![0; imp.len()];
+        for (k, i) in idx.into_iter().enumerate() {
+            pos[i] = k + 1;
+        }
+        pos
+    }
+
     /// Necessidades sem nenhuma relação forte ou média (só 0 ou 1): mal atendidas.
     pub fn necessidades_fracas(&self) -> Vec<usize> {
         (0..self.necessidades.len())
             .filter(|&n| (0..self.tecnicas.len()).all(|t| self.relacao(n, t) < 3))
             .collect()
+    }
+
+    /// Características técnicas sem relação com nenhuma necessidade.
+    pub fn tecnicas_soltas(&self) -> Vec<usize> {
+        (0..self.tecnicas.len())
+            .filter(|&t| (0..self.necessidades.len()).all(|n| self.relacao(n, t) == 0))
+            .collect()
+    }
+
+    /// Pares de características em conflito (correlação negativa): melhorar uma piora a outra.
+    pub fn conflitos(&self) -> Vec<(usize, usize)> {
+        let t = self.tecnicas.len();
+        let mut v = Vec::new();
+        for a in 0..t {
+            for b in a + 1..t {
+                if self.correlacao(a, b) < 0 {
+                    v.push((a, b));
+                }
+            }
+        }
+        v
     }
 }

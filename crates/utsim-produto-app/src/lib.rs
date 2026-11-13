@@ -5,8 +5,10 @@
 
 pub mod app;
 pub mod config;
+pub mod exemplo;
 pub mod telas;
 pub mod texto;
+pub mod visual;
 pub mod widgets;
 
 pub use app::{App, Tela};

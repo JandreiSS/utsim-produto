@@ -535,9 +535,49 @@ pub fn comentarios_iniciais(texto: &str) -> String {
     h
 }
 
-/// Gera o modelo e grava em `destino` (`.ron`), substituindo o que houver.
-pub fn exportar(projeto: &Projeto, cfg: &Config, destino: &Path) -> Result<Vec<String>, Erro> {
-    let (modelo, avisos) = projeto.gerar_modelo(cfg)?;
+/// O caminho de `alvo` visto da pasta `de` (com `..` quando preciso); absoluto quando não
+/// há raiz em comum (outro disco).
+pub fn caminho_relativo(de: &Path, alvo: &Path) -> String {
+    use std::path::Component;
+    let a: Vec<Component> = de.components().collect();
+    let b: Vec<Component> = alvo.components().collect();
+    let comum = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    if comum == 0 {
+        return alvo.display().to_string();
+    }
+    let mut partes: Vec<String> = vec!["..".to_string(); a.len() - comum];
+    partes.extend(
+        b[comum..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    if partes.is_empty() {
+        ".".into()
+    } else {
+        partes.join("/")
+    }
+}
+
+/// A ligação do modelo com o projeto (decisão P4): a pasta, relativa ao modelo, e a revisão.
+fn ligar(modelo: &mut Model, projeto: &Projeto, pasta: Option<&Path>, arquivo: &Path) {
+    let Some(pasta) = pasta else { return };
+    let de = arquivo.parent().unwrap_or(Path::new("."));
+    modelo.product = Some(utsim_model::ProductLink {
+        project: caminho_relativo(de, pasta),
+        revision: projeto.revisao,
+    });
+}
+
+/// Gera o modelo e grava em `destino` (`.ron`), substituindo o que houver. Com a pasta do
+/// projeto, o modelo guarda de onde veio (`product`).
+pub fn exportar(
+    projeto: &Projeto,
+    cfg: &Config,
+    destino: &Path,
+    pasta: Option<&Path>,
+) -> Result<Vec<String>, Erro> {
+    let (mut modelo, avisos) = projeto.gerar_modelo(cfg)?;
+    ligar(&mut modelo, projeto, pasta, destino);
     let cab = format!(
         "// Gerado pelo UTSim Desenvolvimento de Produto: {} (revisão {}).\n",
         projeto.nome, projeto.revisao
@@ -547,13 +587,18 @@ pub fn exportar(projeto: &Projeto, cfg: &Config, destino: &Path) -> Result<Vec<S
 }
 
 /// Atualiza o modelo em `caminho` pelos roteiros do projeto e grava por cima, guardando os
-/// comentários do começo.
-pub fn atualizar_arquivo(projeto: &Projeto, caminho: &Path) -> Result<Vec<String>, Erro> {
+/// comentários do começo. Com a pasta do projeto, o modelo guarda de onde veio (`product`).
+pub fn atualizar_arquivo(
+    projeto: &Projeto,
+    caminho: &Path,
+    pasta: Option<&Path>,
+) -> Result<Vec<String>, Erro> {
     let texto = utsim_pasta::read_text(caminho)?;
     let mut modelo =
         Model::parse_in(&texto, caminho.parent()).map_err(|e| Erro::Modelo(e.to_string()))?;
     modelo.format = Some(utsim_model::FORMAT_VERSION);
     let avisos = projeto.atualizar_modelo(&mut modelo)?;
+    ligar(&mut modelo, projeto, pasta, caminho);
     utsim_pasta::write_replace(
         caminho,
         texto_ron(&modelo, &comentarios_iniciais(&texto)).as_bytes(),

@@ -252,6 +252,28 @@ impl ModeloFases {
         Ok(())
     }
 
+    /// Move a fase `de` para a posição `para`. Só as fases ainda não começadas (depois da
+    /// atual) mudam de lugar; as decisões passadas continuam apontando para as suas fases.
+    pub fn mover(&mut self, de: usize, para: usize) -> Result<(), Erro> {
+        let n = self.fases.len();
+        if de >= n || para >= n {
+            return Err(Erro::Regra("fase fora da lista".into()));
+        }
+        if de <= self.atual || para <= self.atual {
+            return Err(Erro::Regra(
+                "só as fases que ainda não começaram mudam de lugar".into(),
+            ));
+        }
+        let f = self.fases.remove(de);
+        self.fases.insert(para, f);
+        Ok(())
+    }
+
+    /// Se dá para trocar o modelo inteiro (nenhuma decisão de portão registrada ainda).
+    pub fn pode_trocar_modelo(&self) -> bool {
+        self.decisoes.is_empty() && self.atual == 0 && !self.encerrado
+    }
+
     /// Se o projeto passou por todas as fases (seguiu no último portão).
     pub fn concluido(&self) -> bool {
         self.encerrado

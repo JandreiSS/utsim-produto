@@ -17,7 +17,13 @@ impl Estado {
     pub fn roteiros(&mut self, ui: &mut Ui, p: &mut Projeto) {
         titulo(ui, tx("rot-titulo"), tx("rot-explicacao"));
         if p.itens.is_empty() {
-            ui.label(RichText::new(tx("rot-sem_itens")).weak());
+            crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Novo,
+                tx("rot-sem_itens_titulo"),
+                tx("rot-sem_itens"),
+                &[],
+            );
             return;
         }
         if self.item.is_none_or(|i| p.item(i).is_none()) {
@@ -60,7 +66,13 @@ impl Estado {
             .collect();
         ids.sort();
         if ids.is_empty() {
-            ui.label(RichText::new(tx("rot-vazio")).weak());
+            crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Continuar,
+                tx("rot-vazio_titulo"),
+                tx("rot-vazio"),
+                &[],
+            );
             return;
         }
         let mut remover = None;
@@ -78,17 +90,18 @@ impl Estado {
                             ui.horizontal(|ui| {
                                 ui.add(egui::DragValue::new(&mut o.sequencia).range(0..=99_999));
                                 ui.label(tx("rot-nome"));
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut o.nome).desired_width(220.0),
+                                ui.add_sized(
+                                    [220.0, 22.0],
+                                    egui::TextEdit::singleline(&mut o.nome),
                                 );
                             });
                             ui.end_row();
                             ui.label(tx("rot-recurso"));
                             ui.horizontal(|ui| {
-                                ui.add(
+                                ui.add_sized(
+                                    [180.0, 22.0],
                                     egui::TextEdit::singleline(&mut o.recurso)
-                                        .hint_text(tx("rot-recurso_dica"))
-                                        .desired_width(180.0),
+                                        .hint_text(tx("rot-recurso_dica")),
                                 );
                                 ui.label(tx("rot-capacidade"));
                                 ui.add(egui::DragValue::new(&mut o.capacidade).range(1..=1000));
@@ -159,7 +172,13 @@ impl Estado {
         }
         ui.add_space(6.0);
         if p.caracteristicas.is_empty() {
-            ui.label(RichText::new(tx("car-vazio")).weak());
+            crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Planilha,
+                tx("car-vazio_titulo"),
+                tx("car-vazio"),
+                &[],
+            );
             return;
         }
         let itens: Vec<(Id, String)> = p.itens.iter().map(|i| (i.id, p.nome_item(i.id))).collect();
@@ -196,7 +215,7 @@ impl Estado {
                 ui.end_row();
                 for (k, c) in p.caracteristicas.iter_mut().enumerate() {
                     ui.push_id(("cn", c.id), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut c.nome).desired_width(130.0))
+                        ui.add_sized([130.0, 22.0], egui::TextEdit::singleline(&mut c.nome))
                     });
                     ui.add(egui::DragValue::new(&mut c.nominal).speed(0.01));
                     ui.push_id(("cl", c.id), |ui| {
@@ -206,7 +225,7 @@ impl Estado {
                         ui.horizontal(|ui| opcional(ui, &mut c.lse, c.nominal))
                     });
                     ui.push_id(("cun", c.id), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut c.unidade).desired_width(50.0))
+                        ui.add_sized([50.0, 22.0], egui::TextEdit::singleline(&mut c.unidade))
                     });
                     escolha(
                         ui,

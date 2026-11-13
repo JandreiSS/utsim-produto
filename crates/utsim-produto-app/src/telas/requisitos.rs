@@ -1,6 +1,8 @@
 //! Requisitos (lista em árvore e o editor), rastreabilidade e pedidos de mudança.
 
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{
+    self, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2,
+};
 use utsim_produto_core::requisitos::{
     Especificacao, EstadoPedido, EstadoRequisito, MetodoVerificacao, Prioridade, Resultado,
     Verificacao,
@@ -10,6 +12,7 @@ use utsim_produto_core::{Id, Projeto, TipoRequisito};
 use super::Msg;
 use crate::app::{Tela, hoje};
 use crate::texto::{fx, sx, tx};
+use crate::visual::tinta;
 use crate::widgets::{self, escolha, opcional, titulo};
 
 #[derive(Default)]
@@ -37,10 +40,9 @@ impl Estado {
                 &TipoRequisito::TODOS,
                 widgets::nome_tipo_req,
             );
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.novo_titulo)
-                    .hint_text(tx("req-novo_dica"))
-                    .desired_width(360.0),
+            let r = ui.add_sized(
+                [360.0, 22.0],
+                egui::TextEdit::singleline(&mut self.novo_titulo).hint_text(tx("req-novo_dica")),
             );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if (ui.button(tx("req-adicionar")).clicked() || enter)
@@ -67,33 +69,28 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.requisitos.is_empty() {
-            ui.label(RichText::new(tx("req-vazio")).weak());
+            let b = crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Novo,
+                tx("req-vazio_titulo"),
+                tx("req-vazio_texto"),
+                &[tx("req-primeiro"), tx("app-carregar_exemplo")],
+            );
+            match b {
+                Some(0) => {
+                    let id = p.novo_requisito(TipoRequisito::Cliente, tx("req-novo_titulo"));
+                    self.sel = Some(id);
+                }
+                Some(1) => crate::exemplo::bicicleta(p),
+                _ => {}
+            }
             return None;
         }
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(360.0);
-                let mut lista = Vec::new();
-                arvore(p, None, 0, &mut lista);
-                for (nivel, id) in lista {
-                    let Some(r) = p.requisito(id) else { continue };
-                    if self.filtro.is_some_and(|f| f != r.tipo) {
-                        continue;
-                    }
-                    ui.horizontal(|ui| {
-                        ui.add_space(16.0 * nivel as f32);
-                        let texto = format!("{}  {}", r.codigo, r.titulo);
-                        let rt = if r.estado == EstadoRequisito::Rejeitado {
-                            RichText::new(texto).strikethrough().weak()
-                        } else {
-                            RichText::new(texto)
-                        };
-                        if ui.selectable_label(self.sel == Some(id), rt).clicked() {
-                            self.sel = Some(id);
-                            self.resumo.clear();
-                        }
-                        ui.label(RichText::new(widgets::nome_estado(r.estado)).small().weak());
-                    });
+                ui.set_width(380.0);
+                if let Some(m) = self.lista(ui, p) {
+                    msg = Some(m);
                 }
             });
             ui.separator();
@@ -137,7 +134,7 @@ impl Estado {
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
                     ui.label(tx("req-campo_titulo"));
-                    ui.add(egui::TextEdit::singleline(&mut r.titulo).desired_width(420.0));
+                    ui.add_sized([420.0, 22.0], egui::TextEdit::singleline(&mut r.titulo));
                     ui.end_row();
                     ui.label(tx("req-campo_tipo"));
                     escolha(
@@ -180,7 +177,7 @@ impl Estado {
                         });
                     ui.end_row();
                     ui.label(tx("req-campo_fonte"));
-                    ui.add(egui::TextEdit::singleline(&mut r.fonte).desired_width(420.0));
+                    ui.add_sized([420.0, 22.0], egui::TextEdit::singleline(&mut r.fonte));
                     ui.end_row();
                     ui.label(tx("req-campo_texto"));
                     ui.add(
@@ -234,8 +231,9 @@ impl Estado {
                     ui.end_row();
                     for (k, e) in r.especificacoes.iter_mut().enumerate() {
                         ui.push_id(("spec", e.id), |ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut e.descricao).desired_width(180.0),
+                            ui.add_sized(
+                                [180.0, 22.0],
+                                egui::TextEdit::singleline(&mut e.descricao),
                             );
                         });
                         ui.push_id(("alvo", e.id), |ui| {
@@ -248,7 +246,7 @@ impl Estado {
                             ui.horizontal(|ui| opcional(ui, &mut e.lse, 0.0))
                         });
                         ui.push_id(("un", e.id), |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut e.unidade).desired_width(50.0));
+                            ui.add_sized([50.0, 22.0], egui::TextEdit::singleline(&mut e.unidade));
                         });
                         let atual = e
                             .caracteristica
@@ -309,7 +307,7 @@ impl Estado {
                         widgets::nome_metodo,
                     );
                     ui.push_id(("vd", v.id), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut v.descricao).desired_width(180.0));
+                        ui.add_sized([180.0, 22.0], egui::TextEdit::singleline(&mut v.descricao));
                     });
                     let atual = v
                         .especificacao
@@ -332,10 +330,13 @@ impl Estado {
                         widgets::nome_resultado,
                     );
                     ui.push_id(("vdt", v.id), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut v.data).desired_width(90.0));
+                        ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut v.data));
                     });
                     ui.push_id(("vr", v.id), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut v.responsavel).desired_width(100.0));
+                        ui.add_sized(
+                            [100.0, 22.0],
+                            egui::TextEdit::singleline(&mut v.responsavel),
+                        );
                     });
                     if ui.small_button("×").clicked() {
                         tirar = Some(k);
@@ -364,10 +365,9 @@ impl Estado {
         let mut registrar = false;
         if !congelado {
             ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.resumo)
-                        .hint_text(tx("req-resumo_dica"))
-                        .desired_width(320.0),
+                ui.add_sized(
+                    [320.0, 22.0],
+                    egui::TextEdit::singleline(&mut self.resumo).hint_text(tx("req-resumo_dica")),
                 );
                 registrar = ui
                     .add_enabled(
@@ -432,10 +432,9 @@ impl Estado {
         titulo(ui, tx("pm-titulo"), tx("pm-explicacao"));
         let mut msg = None;
         ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.novo_pedido)
-                    .hint_text(tx("pm-novo_dica"))
-                    .desired_width(360.0),
+            ui.add_sized(
+                [360.0, 22.0],
+                egui::TextEdit::singleline(&mut self.novo_pedido).hint_text(tx("pm-novo_dica")),
             );
             if ui.button(tx("pm-abrir")).clicked() && !self.novo_pedido.trim().is_empty() {
                 let id = p.novo_pedido_mudanca(self.novo_pedido.trim(), autor, &hoje());
@@ -445,7 +444,13 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.mudancas.is_empty() {
-            ui.label(RichText::new(tx("pm-vazio")).weak());
+            crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Continuar,
+                tx("pm-vazio_titulo"),
+                tx("pm-vazio"),
+                &[],
+            );
             return None;
         }
         let reqs: Vec<(Id, String)> = p
@@ -644,4 +649,213 @@ pub fn rastreabilidade(ui: &mut Ui, p: &mut Projeto, estado: &mut Estado) {
                 }
             }
         });
+}
+
+/// O que se arrasta na lista de requisitos.
+#[derive(Clone, Copy)]
+struct ArrastoReq(Id);
+
+impl Estado {
+    /// A lista em árvore, desenhada: a faixa da cor do tipo, o código, o título, o estado
+    /// e quantas especificações e verificações tem. Arrastar um requisito para cima de outro
+    /// o põe abaixo dele; com Shift, logo antes dele, no mesmo nível; na faixa do topo, ele
+    /// sobe para o topo.
+    fn lista(&mut self, ui: &mut Ui, p: &mut Projeto) -> Option<Result<String, String>> {
+        let mut acao: Option<(Id, Option<Id>, bool)> = None;
+        let arrasto = egui::DragAndDrop::payload::<ArrastoReq>(ui.ctx());
+        let mut lista = Vec::new();
+        arvore(p, None, 0, &mut lista);
+        let largura = ui.available_width();
+        // A faixa do topo aparece só durante um arrasto.
+        if arrasto.is_some() {
+            let (r, resp) = ui.allocate_exact_size(vec2(largura, 26.0), Sense::hover());
+            let em_cima = resp.contains_pointer();
+            ui.painter().rect(
+                r,
+                CornerRadius::same(6),
+                tinta(if em_cima { 70 } else { 20 }),
+                Stroke::new(1.0, tinta(140)),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                tx("req-soltar_topo"),
+                FontId::proportional(12.0),
+                ui.visuals().text_color(),
+            );
+            if let Some(a) = resp.dnd_release_payload::<ArrastoReq>() {
+                acao = Some((a.0, None, false));
+            }
+        }
+        for (nivel, id) in lista {
+            let Some(r) = p.requisito(id) else { continue };
+            if self.filtro.is_some_and(|f| f != r.tipo) {
+                continue;
+            }
+            let (rect, resp) = ui.allocate_exact_size(vec2(largura, 46.0), Sense::click_and_drag());
+            if resp.drag_started() {
+                egui::DragAndDrop::set_payload(ui.ctx(), ArrastoReq(id));
+            }
+            let alvo = arrasto.as_ref().is_some_and(|a| a.0 != id) && resp.contains_pointer();
+            if let Some(a) = resp.dnd_release_payload::<ArrastoReq>()
+                && a.0 != id
+            {
+                let antes = ui.input(|i| i.modifiers.shift);
+                acao = Some((a.0, Some(id), antes));
+            }
+            let sel = self.sel == Some(id);
+            let pnt = ui.painter();
+            let recuo = 18.0 * nivel as f32;
+            let corpo = Rect::from_min_max(rect.min + vec2(recuo, 2.0), rect.max - vec2(0.0, 2.0));
+            let fundo = if sel {
+                tinta(45)
+            } else if alvo {
+                tinta(60)
+            } else if resp.hovered() {
+                Color32::from_white_alpha(10)
+            } else {
+                Color32::TRANSPARENT
+            };
+            pnt.rect_filled(corpo, CornerRadius::same(6), fundo);
+            if alvo {
+                let shift = ui.input(|i| i.modifiers.shift);
+                if shift {
+                    pnt.line_segment(
+                        [corpo.left_top(), corpo.right_top()],
+                        Stroke::new(3.0, Color32::WHITE),
+                    );
+                } else {
+                    pnt.rect_stroke(
+                        corpo,
+                        CornerRadius::same(6),
+                        Stroke::new(2.0, Color32::WHITE),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+            if sel {
+                pnt.rect_filled(
+                    Rect::from_min_size(corpo.min - vec2(6.0, 0.0), vec2(3.0, corpo.height())),
+                    CornerRadius::same(1),
+                    crate::COR_APP,
+                );
+            }
+            // A faixa do tipo.
+            pnt.rect_filled(
+                Rect::from_min_size(corpo.min, vec2(4.0, corpo.height())),
+                CornerRadius::same(2),
+                crate::visual::cor_tipo(r.tipo),
+            );
+            if nivel > 0 {
+                let x = corpo.left() - 10.0;
+                let fraco = ui.visuals().weak_text_color();
+                pnt.line_segment(
+                    [pos2(x, rect.top()), pos2(x, rect.center().y)],
+                    Stroke::new(1.0, fraco),
+                );
+                pnt.line_segment(
+                    [
+                        pos2(x, rect.center().y),
+                        pos2(corpo.left(), rect.center().y),
+                    ],
+                    Stroke::new(1.0, fraco),
+                );
+            }
+            let cor_estado = crate::visual::cor_estado(r.estado);
+            let fonte = FontId::proportional(13.5);
+            let texto = ui.visuals().text_color();
+            let fraco = ui.visuals().weak_text_color();
+            pnt.text(
+                pos2(corpo.left() + 12.0, corpo.top() + 12.0),
+                Align2::LEFT_CENTER,
+                &r.codigo,
+                FontId::monospace(12.0),
+                crate::visual::cor_tipo(r.tipo),
+            );
+            let titulo = if r.estado == EstadoRequisito::Rejeitado {
+                format!("~ {}", r.titulo)
+            } else {
+                r.titulo.clone()
+            };
+            let galley = pnt.layout(
+                titulo,
+                fonte,
+                if r.estado == EstadoRequisito::Rejeitado {
+                    fraco
+                } else {
+                    texto
+                },
+                corpo.width() - 130.0,
+            );
+            let corte = Rect::from_min_max(
+                pos2(corpo.left() + 12.0, corpo.top() + 20.0),
+                pos2(corpo.right() - 110.0, corpo.bottom()),
+            );
+            pnt.with_clip_rect(corte).galley(corte.min, galley, texto);
+            // O estado numa pílula à direita.
+            let nome_estado = widgets::nome_estado(r.estado);
+            let g = pnt.layout_no_wrap(
+                nome_estado.to_string(),
+                FontId::proportional(11.0),
+                cor_estado,
+            );
+            let pil = Rect::from_min_size(
+                pos2(corpo.right() - g.size().x - 20.0, corpo.top() + 5.0),
+                vec2(g.size().x + 14.0, 17.0),
+            );
+            pnt.rect_filled(
+                pil,
+                CornerRadius::same(8),
+                Color32::from_rgba_unmultiplied(cor_estado.r(), cor_estado.g(), cor_estado.b(), 40),
+            );
+            pnt.galley(pil.center() - g.size() / 2.0, g, cor_estado);
+            let ok = r
+                .verificacoes
+                .iter()
+                .filter(|v| v.resultado == Resultado::Passou)
+                .count();
+            pnt.text(
+                pos2(corpo.right() - 8.0, corpo.bottom() - 9.0),
+                Align2::RIGHT_CENTER,
+                format!(
+                    "{} · {}/{}",
+                    r.especificacoes.len(),
+                    ok,
+                    r.verificacoes.len()
+                ),
+                FontId::proportional(11.0),
+                fraco,
+            );
+            let resp = resp.on_hover_text(tx("req-dica_arrastar"));
+            if resp.clicked() {
+                self.sel = Some(id);
+                self.resumo.clear();
+            }
+        }
+        // O requisito sendo arrastado acompanha o ponteiro.
+        if let (Some(a), Some(pos)) = (arrasto, ui.ctx().pointer_interact_pos())
+            && let Some(r) = p.requisito(a.0)
+        {
+            let camada = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                ui.id().with("arrasto_req"),
+            ));
+            let txt = format!("{}  {}", r.codigo, r.titulo);
+            let g = camada.layout_no_wrap(txt, FontId::proportional(13.0), Color32::WHITE);
+            let rr = Rect::from_min_size(pos + vec2(12.0, 6.0), g.size() + vec2(18.0, 10.0));
+            camada.rect_filled(rr, CornerRadius::same(6), crate::COR_APP);
+            camada.galley(rr.min + vec2(9.0, 5.0), g, Color32::WHITE);
+        }
+        let (de, alvo, antes) = acao?;
+        let r = match (alvo, antes) {
+            (None, _) => p.definir_pai(de, None),
+            (Some(a), true) => p.mover_antes(de, a),
+            (Some(a), false) => p.definir_pai(de, Some(a)),
+        };
+        Some(
+            r.map(|_| tx("req-movido").to_string())
+                .map_err(|e| e.to_string()),
+        )
+    }
 }

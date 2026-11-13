@@ -348,6 +348,32 @@ impl Projeto {
         Ok(())
     }
 
+    /// Põe o requisito `id` logo antes de `alvo`, com o mesmo pai dele (arrastar e soltar
+    /// na lista). Recusa um ciclo.
+    pub fn mover_antes(&mut self, id: Id, alvo: Id) -> Result<(), Erro> {
+        if id == alvo {
+            return Ok(());
+        }
+        let pai = self
+            .requisito(alvo)
+            .ok_or_else(|| Erro::Regra(format!("requisito #{alvo} não existe")))?
+            .pai;
+        self.definir_pai(id, pai)?;
+        let k = self
+            .requisitos
+            .iter()
+            .position(|r| r.id == id)
+            .ok_or_else(|| Erro::Regra(format!("requisito #{id} não existe")))?;
+        let r = self.requisitos.remove(k);
+        let j = self
+            .requisitos
+            .iter()
+            .position(|r| r.id == alvo)
+            .unwrap_or(self.requisitos.len());
+        self.requisitos.insert(j, r);
+        Ok(())
+    }
+
     /// Registra uma alteração do requisito: sobe a versão e guarda quem, quando e o quê.
     /// Um requisito já aprovado só muda com um pedido de mudança aprovado.
     pub fn registrar_alteracao(

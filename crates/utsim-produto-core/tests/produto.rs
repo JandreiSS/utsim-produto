@@ -249,7 +249,9 @@ fn exportar_e_atualizar_arquivo() {
     let dir = tempfile::tempdir().unwrap();
     let ron = dir.path().join("bike.ron");
     let mut p = bicicleta();
-    simulacao::exportar(&p, &Config::default(), &ron).unwrap();
+    simulacao::exportar(&p, &Config::default(), &ron, Some(&dir.path().join("Bike"))).unwrap();
+    let m0 = utsim_model::Model::load(&ron).unwrap();
+    assert_eq!(m0.product.as_ref().unwrap().project, "Bike");
     let m = utsim_model::Model::load(&ron).unwrap();
     assert_eq!(m.objects.len(), 8);
     // Muda um tempo e atualiza: o leiaute fica, o tempo muda.
@@ -261,12 +263,14 @@ fn exportar_e_atualizar_arquivo() {
     )
     .unwrap();
     p.operacoes[0].tempo = Dist::Const(7.0);
-    simulacao::atualizar_arquivo(&p, &ron).unwrap();
+    p.revisao = 4;
+    simulacao::atualizar_arquivo(&p, &ron, Some(&dir.path().join("Bike"))).unwrap();
     let texto = std::fs::read_to_string(&ron).unwrap();
     assert!(texto.starts_with("// meu comentário\n"));
     let m = utsim_model::Model::load(&ron).unwrap();
     let solda = m.objects.iter().find(|o| o.name == "Solda").unwrap();
     assert_eq!(solda.position, [8.0, 5.0, 0.0]);
+    assert_eq!(m.product.as_ref().unwrap().revision, 4);
     let ObjectKind::Processor {
         recipe: Some(r), ..
     } = &solda.kind
@@ -309,26 +313,11 @@ fn pasta_e_revisoes() {
 
 #[test]
 fn qfd_importancia() {
-    use utsim_produto_core::qfd::{CaracteristicaTecnica, Necessidade};
     let mut q = utsim_produto_core::Qfd::default();
-    q.necessidades.push(Necessidade {
-        texto: "Leve".into(),
-        peso: 5,
-        requisito: None,
-    });
-    q.necessidades.push(Necessidade {
-        texto: "Barata".into(),
-        peso: 3,
-        requisito: None,
-    });
-    q.tecnicas.push(CaracteristicaTecnica {
-        nome: "Massa".into(),
-        ..Default::default()
-    });
-    q.tecnicas.push(CaracteristicaTecnica {
-        nome: "Custo".into(),
-        ..Default::default()
-    });
+    q.adicionar_necessidade("Leve", 5, None);
+    q.adicionar_necessidade("Barata", 3, None);
+    q.adicionar_tecnica("Massa");
+    q.adicionar_tecnica("Custo");
     q.ajustar();
     q.relacao[0][0] = 9;
     q.relacao[1][1] = 9;
@@ -347,4 +336,78 @@ fn ids_nunca_repetem() {
     let maior = p.itens.iter().map(|i| i.id).max().unwrap();
     p.proximo_id = 1;
     assert!(p.novo_id() > maior);
+}
+
+#[test]
+fn qfd_telhado_concorrentes_e_remocao() {
+    let mut q = utsim_produto_core::Qfd::default();
+    q.adicionar_necessidade("Leve", 5, None);
+    q.adicionar_tecnica("Massa");
+    q.adicionar_tecnica("Rigidez");
+    q.adicionar_tecnica("Custo");
+    q.adicionar_concorrente("Nós");
+    q.adicionar_concorrente("A");
+    assert_eq!(q.necessidades[0].avaliacoes, vec![0, 0]);
+    // O telhado é simétrico e cicla ++ + − −−.
+    q.ciclar_correlacao(2, 0);
+    assert_eq!(q.correlacao(0, 2), 2);
+    q.ciclar_correlacao(0, 1);
+    q.ciclar_correlacao(0, 1);
+    q.ciclar_correlacao(0, 1);
+    assert_eq!(q.correlacao(1, 0), -1);
+    assert_eq!(q.conflitos(), vec![(0, 1)]);
+    q.ciclar_relacao(0, 2);
+    assert_eq!(q.relacao(0, 2), 1);
+    assert_eq!(q.tecnicas_soltas(), vec![0, 1]);
+    // Tirar a do meio leva junto a coluna da relação e do telhado.
+    q.remover_tecnica(1);
+    assert_eq!(q.tecnicas.len(), 2);
+    assert_eq!(q.correlacao(0, 1), 2);
+    assert_eq!(q.relacao(0, 1), 1);
+    assert!(q.conflitos().is_empty());
+    assert_eq!(q.ranking(), vec![2, 1]);
+    q.remover_concorrente(0);
+    assert_eq!(q.necessidades[0].avaliacoes.len(), 1);
+    q.remover_necessidade(0);
+    assert!(q.relacao.is_empty());
+}
+
+#[test]
+fn mover_fases_requisitos_e_componentes() {
+    let mut f = ModeloFases::padrao();
+    assert!(f.pode_trocar_modelo());
+    assert!(f.mover(0, 2).is_err());
+    f.mover(4, 2).unwrap();
+    assert_eq!(f.fases[2].nome, "Lançamento");
+    let mut p = bicicleta();
+    let a = p.novo_requisito(TipoRequisito::Cliente, "A");
+    let b = p.novo_requisito(TipoRequisito::Cliente, "B");
+    let c = p.novo_requisito(TipoRequisito::Tecnico, "C");
+    p.definir_pai(c, Some(a)).unwrap();
+    // B vai para antes de C: fica abaixo de A também.
+    p.mover_antes(b, c).unwrap();
+    assert_eq!(p.filhos(Some(a)), vec![b, c]);
+    assert!(p.mover_antes(a, b).is_err());
+    let bike = p.itens[0].id;
+    let quadro = p.itens[1].id;
+    let roda = p.itens[2].id;
+    p.mover_componente(bike, roda, quadro).unwrap();
+    assert!(p.itens[0].componentes.iter().all(|x| x.item != quadro));
+    assert!(p.itens[2].componentes.iter().any(|x| x.item == quadro));
+    assert!(p.mover_componente(roda, quadro, quadro).is_err());
+}
+
+#[test]
+fn caminho_relativo_do_projeto() {
+    use std::path::Path;
+    use utsim_produto_core::simulacao::caminho_relativo;
+    assert_eq!(
+        caminho_relativo(Path::new("/a/b"), Path::new("/a/b/P")),
+        "P"
+    );
+    assert_eq!(
+        caminho_relativo(Path::new("/a/m"), Path::new("/a/P")),
+        "../P"
+    );
+    assert_eq!(caminho_relativo(Path::new("/a/P"), Path::new("/a/P")), ".");
 }

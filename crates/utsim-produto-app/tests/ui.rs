@@ -3,12 +3,11 @@
 //! `UTSIM_CAPTURAS=<pasta>` os PNG ficam lá para conferência.
 
 use eframe::egui::{self, vec2};
-use utsim_core::Dist;
 use utsim_idiomas::Idioma;
 use utsim_produto_app::texto::{TEXTOS, tx};
 use utsim_produto_app::{App, Tela};
 use utsim_produto_core::fases::Decisao;
-use utsim_produto_core::{TipoItem, TipoRequisito, pasta};
+use utsim_produto_core::pasta;
 use utsim_ui_tema::captura::{Captura, Imagem};
 
 const TELAS: [Tela; 11] = [
@@ -32,33 +31,15 @@ fn quadros(app: &mut App, ctx: &egui::Context, n: usize) {
     }
 }
 
-/// Um projeto com requisitos, estrutura, variante, roteiro, característica e QFD.
+/// O exemplo da bicicleta, um pedido de mudança e as seleções para as capturas.
 fn preencher(app: &mut App) {
     let p = app.projeto.as_mut().unwrap();
-    let r = p.novo_requisito(TipoRequisito::Cliente, "Leve");
-    let t = p.novo_requisito(TipoRequisito::Tecnico, "Massa até 12 kg");
-    p.definir_pai(t, Some(r)).unwrap();
-    let pm = p.novo_pedido_mudanca("Mudar a massa", "Ana", "2026-11-13");
+    utsim_produto_app::exemplo::bicicleta(p);
+    let t = p.requisitos[1].id;
+    p.novo_pedido_mudanca("Mudar a massa", "Ana", "2026-11-13");
     p.mudancas[0].requisitos.push(t);
-    let _ = pm;
-    let bike = p.novo_item("Bicicleta", TipoItem::Produto);
-    let quadro = p.novo_item("Quadro", TipoItem::Peca);
-    p.adicionar_componente(bike, quadro, 1.0).unwrap();
-    p.nova_variante("Aro 29", bike);
-    let op = p.nova_operacao(quadro, "Soldar", "Solda", Dist::Const(5.0));
-    let c = p.nova_caracteristica("comprimento", 500.0, Some(498.0), Some(502.0));
-    p.caracteristicas[0].operacao = Some(op);
-    let _ = c;
-    p.qfd
-        .necessidades
-        .push(utsim_produto_core::qfd::Necessidade {
-            texto: "Leve".into(),
-            peso: 5,
-            requisito: Some(r),
-        });
-    p.qfd.tecnicas.push(Default::default());
     app.requisitos.sel = Some(t);
-    app.estrutura.sel = Some(bike);
+    app.estrutura.sel = Some(p.itens[0].id);
 }
 
 #[test]
@@ -155,6 +136,8 @@ fn capturas() {
         (Tela::Simulacao, "produto_simulacao"),
         (Tela::Qfd, "produto_qfd"),
         (Tela::Rastreabilidade, "produto_rastreabilidade"),
+        (Tela::Roteiros, "produto_roteiros"),
+        (Tela::Variantes, "produto_variantes"),
     ] {
         app.tela = t;
         let img = cap.imagem(3, |ui| app.draw(ui));

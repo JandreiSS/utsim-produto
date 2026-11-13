@@ -72,24 +72,27 @@ do núcleo (`crates/utsim-model`) é tocado nesta etapa.
 |---|---|---|
 | D0 | Este plano, as decisões, crate core com o domínio e testes | feito |
 | D1 | MVP de janela: abertura da família, barra lateral, requisitos, rastreabilidade, pedidos de mudança, QFD, fases, estrutura (BOM), variantes, roteiros, características, gerar e atualizar `.ron`; cinco línguas; ícone; script de publicação; manual (`docs/manual/src/produto-app.md`) | feito |
-| D2 | Aprovação com assinatura (se P6 pedir), relatório HTML/PDF do portão, mensagens de erro e avisos da exportação nas cinco línguas (hoje só em português), montagem com `Combiner` no modelo gerado | a fazer |
+| D2 | Casa da qualidade desenhada, fases em setas com APQP, arrastar e soltar, estados vazios, exemplo, atalhos e linha da simulação com carga (feito); aprovação com assinatura (P6), relatório HTML/PDF do portão, mensagens de erro e avisos da exportação nas cinco línguas (hoje só em português), montagem com `Combiner` no modelo gerado | a fazer |
 | D3 | Atualizar modelo existente pela tela, comparar revisões, importar BOM e roteiro de CSV/Excel | a fazer |
 | D4 | Integração: `--utsim-abrir=<projeto>`, `--utsim-pedido` (ação `editar_produto`), o nó do simulador abre o roteiro do item; a Qualidade abre as características críticas (plano de controle) e devolve Cpk | a fazer |
 | D5 | Ligação viva com o modelo (o `.ron` lembra de qual projeto e revisão veio) | depende da decisão P4 |
 | D6 | Trabalho em equipe na pasta do Drive (diário de operações, como o Seis Sigma) | depende da decisão P5 |
 
-## Decisões abertas (para o Jandrei)
+## Decisões do dono (13/11/2026)
 
-- **P1. Nome e cor.** "UTSim Desenvolvimento de Produto", magenta `#D9467A`, ícone de cubo
-  com visto. Serve?
-- **P2. Fases padrão.** Ideia → Conceito → Projeto → Validação → Lançamento (cinco fases,
-  quatro portões), ou outro modelo da empresa (por exemplo APQP com cinco fases)?
-- **P3. QFD.** Entra na D2 (proposta) ou fica para depois?
-- **P4. Ligação com o modelo.** Hoje: gerar um `.ron` novo ou atualizar um existente pelo
-  nome dos processadores (sem mudar o formato). Para a ligação viva, o modelo precisaria de
-  um campo novo (`product: { projeto, revisao }`), que é do núcleo: a sessão Lean decide.
-  Vale pedir?
-- **P5. Equipe.** Um gravador por vez (como a Qualidade) basta no começo, ou várias pessoas
-  editando o mesmo projeto ao mesmo tempo já é preciso (diário de operações, mais trabalho)?
-- **P6. Aprovação nos portões.** Só o nome e a data, ou assinatura com a cadeia do
-  `utsim-diario` (como o Seis Sigma e o Ensino)?
+- **P1.** Nome, cor magenta `#D9467A` e ícone de cubo com visto: aprovados.
+- **P2.** Ideia → Conceito → Projeto → Validação → Lançamento como padrão configurável, com
+  um modelo APQP pronto para escolher (feito na rodada visual).
+- **P3.** O QFD entra na D2, como casa da qualidade de verdade: telhado de correlações,
+  símbolos ●○△, importância, avaliação competitiva, alvos e cores, editando direto nas
+  células (feito na rodada visual).
+- **P4.** Ligação viva com o modelo: pedido o campo `product: { project, revision }` à sessão
+  Lean, dona do núcleo.
+- **P5.** Várias pessoas editando ao mesmo tempo, com diário de operações como no Seis Sigma
+  (D6).
+- **P6.** Aprovação dos portões com assinatura na cadeia do `utsim-diario` (D2).
+
+Ênfase do dono: "o visual desse camarada precisa ser muito bom, ele precisa ser fácil de
+mexer". O visual é requisito, não acabamento: telas desenhadas (casa da qualidade, linha das
+fases, linha da simulação), arrastar e soltar (requisitos, estrutura, fases), estados vazios
+que guiam, exemplo pronto e atalhos.

@@ -1,11 +1,14 @@
 //! A estrutura do produto (itens e lista de materiais em vários níveis, com a explosão) e
 //! as variantes.
 
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{
+    self, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2,
+};
 use utsim_produto_core::{Componente, Id, Projeto, TipoItem, Troca};
 
 use super::Msg;
 use crate::texto::{fx, sx, tx};
+use crate::visual::tinta;
 use crate::widgets::{self, escolha, titulo};
 
 #[derive(Default)]
@@ -50,10 +53,9 @@ impl Estado {
                 &TipoItem::TODOS,
                 widgets::nome_tipo_item,
             );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.novo_nome)
-                    .hint_text(tx("est-novo_dica"))
-                    .desired_width(280.0),
+            ui.add_sized(
+                [280.0, 22.0],
+                egui::TextEdit::singleline(&mut self.novo_nome).hint_text(tx("est-novo_dica")),
             );
             if ui.button(tx("est-adicionar")).clicked() && !self.novo_nome.trim().is_empty() {
                 let id = p.novo_item(self.novo_nome.trim(), self.novo_tipo);
@@ -69,32 +71,28 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.itens.is_empty() {
-            ui.label(RichText::new(tx("est-vazio")).weak());
+            let b = crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Novo,
+                tx("est-vazio_titulo"),
+                tx("est-vazio_texto"),
+                &[tx("est-primeiro_produto"), tx("app-carregar_exemplo")],
+            );
+            match b {
+                Some(0) => {
+                    let id = p.novo_item(tx("est-novo_produto"), TipoItem::Produto);
+                    self.sel = Some(id);
+                }
+                Some(1) => crate::exemplo::bicicleta(p),
+                _ => {}
+            }
             return msg;
         }
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(300.0);
-                for t in TipoItem::TODOS {
-                    let ids: Vec<Id> = p
-                        .itens
-                        .iter()
-                        .filter(|i| i.tipo == t)
-                        .map(|i| i.id)
-                        .collect();
-                    if ids.is_empty() {
-                        continue;
-                    }
-                    ui.label(RichText::new(widgets::nome_tipo_item(t)).weak());
-                    for id in ids {
-                        if ui
-                            .selectable_label(self.sel == Some(id), p.nome_item(id))
-                            .clicked()
-                        {
-                            self.sel = Some(id);
-                        }
-                    }
-                    ui.add_space(4.0);
+                ui.set_width(320.0);
+                if let Some(m) = self.lista(ui, p) {
+                    msg = Some(m);
                 }
             });
             ui.separator();
@@ -126,10 +124,10 @@ impl Estado {
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
                     ui.label(tx("est-codigo"));
-                    ui.add(egui::TextEdit::singleline(&mut it.codigo).desired_width(120.0));
+                    ui.add_sized([120.0, 22.0], egui::TextEdit::singleline(&mut it.codigo));
                     ui.end_row();
                     ui.label(tx("est-nome"));
-                    ui.add(egui::TextEdit::singleline(&mut it.nome).desired_width(300.0));
+                    ui.add_sized([300.0, 22.0], egui::TextEdit::singleline(&mut it.nome));
                     ui.end_row();
                     ui.label(tx("est-tipo"));
                     escolha(
@@ -141,7 +139,7 @@ impl Estado {
                     );
                     ui.end_row();
                     ui.label(tx("est-unidade"));
-                    ui.add(egui::TextEdit::singleline(&mut it.unidade).desired_width(60.0));
+                    ui.add_sized([60.0, 22.0], egui::TextEdit::singleline(&mut it.unidade));
                     ui.end_row();
                     ui.label(tx("est-cor"));
                     let mut c = it.cor.clone().unwrap_or_default();
@@ -186,6 +184,30 @@ impl Estado {
                 });
             if let Some(k) = tirar {
                 it.componentes.remove(k);
+            }
+        }
+        // Soltar aqui um item arrastado da lista o põe como componente.
+        if egui::DragAndDrop::has_payload_of_type::<ArrastoItem>(ui.ctx()) {
+            let (r, resp) = ui.allocate_exact_size(vec2(360.0, 34.0), Sense::hover());
+            let em_cima = resp.contains_pointer();
+            ui.painter().rect(
+                r,
+                CornerRadius::same(6),
+                tinta(if em_cima { 80 } else { 22 }),
+                Stroke::new(1.2, tinta(160)),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                tx("est-soltar_aqui"),
+                FontId::proportional(12.5),
+                ui.visuals().text_color(),
+            );
+            if let Some(a) = resp.dnd_release_payload::<ArrastoItem>()
+                && let Err(e) = p.adicionar_componente(id, a.0, 1.0)
+            {
+                msg = Some(Err(e.to_string()));
             }
         }
         ui.horizontal(|ui| {
@@ -255,10 +277,9 @@ impl Estado {
             .map(|i| i.id)
             .collect();
         ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.nova_variante)
-                    .hint_text(tx("var-nova_dica"))
-                    .desired_width(260.0),
+            ui.add_sized(
+                [260.0, 22.0],
+                egui::TextEdit::singleline(&mut self.nova_variante).hint_text(tx("var-nova_dica")),
             );
             let pode = !produtos.is_empty() && !self.nova_variante.trim().is_empty();
             if ui
@@ -274,7 +295,13 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.variantes.is_empty() {
-            ui.label(RichText::new(tx("var-vazio")).weak());
+            crate::visual::estado_vazio(
+                ui,
+                utsim_ui_tema::abertura::Simbolo::Pessoas,
+                tx("var-vazio_titulo"),
+                tx("var-vazio"),
+                &[],
+            );
             return;
         }
         let total: f64 = p.variantes.iter().map(|v| v.demanda.max(0.0)).sum();
@@ -290,7 +317,7 @@ impl Estado {
                         .spacing([10.0, 6.0])
                         .show(ui, |ui| {
                             ui.label(tx("var-nome"));
-                            ui.add(egui::TextEdit::singleline(&mut v.nome).desired_width(240.0));
+                            ui.add_sized([240.0, 22.0], egui::TextEdit::singleline(&mut v.nome));
                             ui.end_row();
                             ui.label(tx("var-produto"));
                             let mut prod = Some(v.produto);
@@ -422,5 +449,132 @@ impl Estado {
                 o.tempos_variante.retain(|(v, _)| *v != id);
             }
         }
+    }
+}
+
+/// O que se arrasta na lista de itens.
+#[derive(Clone, Copy)]
+struct ArrastoItem(Id);
+
+/// A cor de um tipo de item.
+fn cor_tipo_item(t: TipoItem) -> Color32 {
+    match t {
+        TipoItem::Produto => crate::COR_APP,
+        TipoItem::Montagem => Color32::from_rgb(110, 160, 245),
+        TipoItem::Peca => Color32::from_rgb(70, 200, 180),
+        TipoItem::MateriaPrima => Color32::from_rgb(200, 170, 110),
+        TipoItem::Comprado => Color32::from_rgb(180, 140, 240),
+    }
+}
+
+impl Estado {
+    /// A lista dos itens por tipo, desenhada. Arrastar um item para cima de outro (ou para a
+    /// faixa do editor) o põe como componente dele.
+    fn lista(&mut self, ui: &mut Ui, p: &mut Projeto) -> Msg {
+        let mut acao: Option<(Id, Id)> = None;
+        let arrasto = egui::DragAndDrop::payload::<ArrastoItem>(ui.ctx());
+        let largura = ui.available_width();
+        for t in TipoItem::TODOS {
+            let ids: Vec<Id> = p
+                .itens
+                .iter()
+                .filter(|i| i.tipo == t)
+                .map(|i| i.id)
+                .collect();
+            if ids.is_empty() {
+                continue;
+            }
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(widgets::nome_tipo_item(t).to_uppercase())
+                    .small()
+                    .weak(),
+            );
+            for id in ids {
+                let Some(it) = p.item(id) else { continue };
+                let (rect, resp) =
+                    ui.allocate_exact_size(vec2(largura, 34.0), Sense::click_and_drag());
+                if resp.drag_started() {
+                    egui::DragAndDrop::set_payload(ui.ctx(), ArrastoItem(id));
+                }
+                let alvo = arrasto.as_ref().is_some_and(|a| a.0 != id) && resp.contains_pointer();
+                if let Some(a) = resp.dnd_release_payload::<ArrastoItem>()
+                    && a.0 != id
+                {
+                    acao = Some((id, a.0));
+                }
+                let pnt = ui.painter();
+                let corpo = rect.shrink2(vec2(0.0, 2.0));
+                let fundo = if self.sel == Some(id) {
+                    tinta(80)
+                } else if alvo {
+                    tinta(60)
+                } else if resp.hovered() {
+                    Color32::from_white_alpha(10)
+                } else {
+                    Color32::TRANSPARENT
+                };
+                pnt.rect_filled(corpo, CornerRadius::same(6), fundo);
+                if alvo {
+                    pnt.rect_stroke(
+                        corpo,
+                        CornerRadius::same(6),
+                        Stroke::new(2.0, Color32::WHITE),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let cor = cor_tipo_item(t);
+                let quad = Rect::from_center_size(
+                    pos2(corpo.left() + 16.0, corpo.center().y),
+                    vec2(18.0, 18.0),
+                );
+                pnt.rect_filled(quad, CornerRadius::same(4), cor);
+                pnt.text(
+                    pos2(corpo.left() + 34.0, corpo.center().y),
+                    Align2::LEFT_CENTER,
+                    p.nome_item(id),
+                    FontId::proportional(13.5),
+                    ui.visuals().text_color(),
+                );
+                if !it.componentes.is_empty() {
+                    pnt.text(
+                        pos2(corpo.right() - 8.0, corpo.center().y),
+                        Align2::RIGHT_CENTER,
+                        it.componentes.len().to_string(),
+                        FontId::proportional(11.5),
+                        ui.visuals().weak_text_color(),
+                    );
+                }
+                let resp = resp.on_hover_text(tx("est-dica_arrastar"));
+                if resp.clicked() {
+                    self.sel = Some(id);
+                }
+            }
+        }
+        if let (Some(a), Some(pos)) = (arrasto, ui.ctx().pointer_interact_pos()) {
+            let camada = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                ui.id().with("arrasto_item"),
+            ));
+            let g =
+                camada.layout_no_wrap(p.nome_item(a.0), FontId::proportional(13.0), Color32::WHITE);
+            let rr = Rect::from_min_size(pos + vec2(12.0, 6.0), g.size() + vec2(18.0, 10.0));
+            camada.rect_filled(rr, CornerRadius::same(6), crate::COR_APP);
+            camada.galley(rr.min + vec2(9.0, 5.0), g, Color32::WHITE);
+        }
+        let (pai, filho) = acao?;
+        Some(
+            p.adicionar_componente(pai, filho, 1.0)
+                .map(|_| {
+                    crate::texto::fx(
+                        "est-posto_em",
+                        &[
+                            ("item", sx(p.nome_item(filho))),
+                            ("pai", sx(p.nome_item(pai))),
+                        ],
+                    )
+                })
+                .map_err(|e| e.to_string()),
+        )
     }
 }
