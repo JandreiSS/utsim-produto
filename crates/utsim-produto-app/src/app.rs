@@ -1,0 +1,579 @@
+//! A janela: a abertura, a barra lateral, as telas e a gravação automática.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, RichText};
+use utsim_produto_core::{ModeloFases, Projeto, pasta};
+use utsim_ui_tema::abertura::{Abertura, Acao, Escolha, Onde, Recente, Rotulos, Simbolo};
+use utsim_ui_tema::arquivos::{self, Textos, Tipo};
+
+use crate::config::{self, Config};
+use crate::telas;
+use crate::texto::{fx, sx, tx};
+use crate::{COR_APP, ICONE, TITULO};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tela {
+    Inicio,
+    Requisitos,
+    Rastreabilidade,
+    Mudancas,
+    Qfd,
+    Fases,
+    Estrutura,
+    Variantes,
+    Roteiros,
+    Caracteristicas,
+    Simulacao,
+}
+
+/// A janela "novo projeto".
+#[derive(Clone, Debug, Default)]
+pub struct NovoProjeto {
+    pub nome: String,
+    pub pasta: String,
+}
+
+pub struct App {
+    pub config: Config,
+    arquivo_config: Option<PathBuf>,
+    pub tela: Tela,
+    /// A pasta do projeto aberto.
+    pub pasta: Option<PathBuf>,
+    pub projeto: Option<Projeto>,
+    /// O projeto como está no disco (para saber se mudou).
+    salvo: Option<Projeto>,
+    mudou_em: Option<Instant>,
+    pub mensagem: String,
+    pub erro: bool,
+    pub novo: Option<NovoProjeto>,
+    pub requisitos: telas::requisitos::Estado,
+    pub fases: telas::fases::Estado,
+    pub estrutura: telas::estrutura::Estado,
+    pub roteiros: telas::roteiros::Estado,
+    pub simulacao: telas::simulacao::Estado,
+}
+
+/// Quanto esperar depois da última mudança para gravar.
+const ESPERA_GRAVAR: Duration = Duration::from_millis(800);
+
+impl App {
+    pub fn new(arquivo_config: Option<PathBuf>) -> App {
+        let config = Config::ler(arquivo_config.as_deref());
+        if let Some(i) = config
+            .idioma
+            .as_deref()
+            .and_then(utsim_idiomas::Idioma::de_codigo)
+        {
+            utsim_idiomas::definir(i);
+        }
+        App {
+            config,
+            arquivo_config,
+            tela: Tela::Inicio,
+            pasta: None,
+            projeto: None,
+            salvo: None,
+            mudou_em: None,
+            mensagem: String::new(),
+            erro: false,
+            novo: None,
+            requisitos: Default::default(),
+            fases: Default::default(),
+            estrutura: Default::default(),
+            roteiros: Default::default(),
+            simulacao: Default::default(),
+        }
+    }
+
+    pub fn avisar(&mut self, m: impl Into<String>) {
+        self.mensagem = m.into();
+        self.erro = false;
+    }
+
+    pub fn falhar(&mut self, m: impl std::fmt::Display) {
+        self.mensagem = m.to_string();
+        self.erro = true;
+    }
+
+    fn lembrar(&mut self, p: &Path) {
+        utsim_ui_tema::abertura::lembrar(&mut self.config.recentes, p);
+        self.config.gravar(self.arquivo_config.as_deref());
+    }
+
+    /// Abre o projeto da pasta.
+    pub fn abrir(&mut self, p: &Path) -> bool {
+        match pasta::abrir(p) {
+            Ok(proj) => {
+                self.gravar_se_mudou();
+                self.salvo = Some(proj.clone());
+                self.projeto = Some(proj);
+                self.pasta = Some(p.to_path_buf());
+                self.lembrar(p);
+                self.tela = Tela::Requisitos;
+                self.avisar(fx("app-aberto", &[("pasta", sx(p.display().to_string()))]));
+                true
+            }
+            Err(e) => {
+                self.falhar(fx(
+                    "app-nao_abriu",
+                    &[
+                        ("pasta", sx(p.display().to_string())),
+                        ("erro", sx(e.to_string())),
+                    ],
+                ));
+                false
+            }
+        }
+    }
+
+    /// Cria um projeto na pasta (com as fases padrão na língua de agora).
+    pub fn criar(&mut self, p: &Path, nome: &str) -> bool {
+        let proj = Projeto::novo(nome, fases_padrao());
+        match pasta::criar(p, &proj) {
+            Ok(()) => self.abrir(p),
+            Err(e) => {
+                self.falhar(e);
+                false
+            }
+        }
+    }
+
+    /// Grava agora, se algo mudou.
+    pub fn gravar_se_mudou(&mut self) {
+        let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) else {
+            return;
+        };
+        if self.salvo.as_ref() == Some(proj) {
+            self.mudou_em = None;
+            return;
+        }
+        match pasta::gravar(p, proj) {
+            Ok(()) => {
+                self.salvo = Some(proj.clone());
+                self.mudou_em = None;
+            }
+            Err(e) => self.falhar(e),
+        }
+    }
+
+    fn gravar_automatico(&mut self, ctx: &egui::Context) {
+        let mudou = match (&self.projeto, &self.salvo) {
+            (Some(a), Some(b)) => a != b,
+            _ => false,
+        };
+        if !mudou {
+            self.mudou_em = None;
+            return;
+        }
+        let quando = *self.mudou_em.get_or_insert_with(Instant::now);
+        if quando.elapsed() >= ESPERA_GRAVAR {
+            self.gravar_se_mudou();
+        } else {
+            ctx.request_repaint_after(ESPERA_GRAVAR);
+        }
+    }
+
+    /// Grava uma revisão que nunca muda (e o estado atual).
+    pub fn gravar_revisao(&mut self) {
+        let (Some(p), Some(proj)) = (self.pasta.clone(), self.projeto.as_mut()) else {
+            return;
+        };
+        match pasta::gravar_revisao(&p, proj) {
+            Ok(n) => {
+                self.salvo = Some(proj.clone());
+                self.avisar(fx("app-revisao_gravada", &[("n", (n as i64).into())]));
+            }
+            Err(e) => self.falhar(e),
+        }
+    }
+
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("navegacao")
+            .default_size(utsim_ui_tema::navegacao::LARGURA)
+            .resizable(false)
+            .show(ui, |ui| self.barra_lateral(ui));
+        egui::Panel::bottom("estado").show(ui, |ui| self.barra_estado(ui));
+        egui::CentralPanel::default().show(ui, |ui| {
+            if self.tela == Tela::Inicio || self.projeto.is_none() {
+                self.abertura(ui);
+                return;
+            }
+            let autor = self.config.autor.clone();
+            let Some(proj) = self.projeto.as_mut() else {
+                return;
+            };
+            let mut msg: Option<Result<String, String>> = None;
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .id_salt(("tela", self.tela as u8))
+                .show(ui, |ui| match self.tela {
+                    Tela::Inicio => {}
+                    Tela::Requisitos => msg = self.requisitos.requisitos(ui, proj, &autor),
+                    Tela::Rastreabilidade => {
+                        telas::requisitos::rastreabilidade(ui, proj, &mut self.requisitos)
+                    }
+                    Tela::Mudancas => msg = self.requisitos.mudancas(ui, proj, &autor),
+                    Tela::Qfd => telas::qfd::ui(ui, proj),
+                    Tela::Fases => msg = self.fases.ui(ui, proj, &autor),
+                    Tela::Estrutura => msg = self.estrutura.estrutura(ui, proj),
+                    Tela::Variantes => self.estrutura.variantes(ui, proj),
+                    Tela::Roteiros => self.roteiros.roteiros(ui, proj),
+                    Tela::Caracteristicas => self.roteiros.caracteristicas(ui, proj),
+                    Tela::Simulacao => msg = self.simulacao.ui(ui, proj, self.pasta.as_deref()),
+                });
+            // Pedidos de ir para outra tela (um requisito da rastreabilidade).
+            if let Some(t) = self.requisitos.ir_para.take() {
+                self.tela = t;
+            }
+            match msg {
+                Some(Ok(m)) => self.avisar(m),
+                Some(Err(e)) => self.falhar(e),
+                None => {}
+            }
+        });
+        if let Some(n) = self.novo.clone() {
+            self.janela_novo(ui.ctx(), n);
+        }
+        self.gravar_automatico(ui.ctx());
+    }
+
+    fn barra_estado(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
+                let gravado = self.salvo.as_ref() == Some(proj);
+                ui.label(RichText::new(p.display().to_string()).weak());
+                ui.label(if gravado {
+                    RichText::new(tx("app-gravado")).weak()
+                } else {
+                    RichText::new(tx("app-gravando"))
+                });
+                if proj.revisao > 0 {
+                    ui.label(
+                        RichText::new(fx("app-revisao_n", &[("n", (proj.revisao as i64).into())]))
+                            .weak(),
+                    );
+                }
+            }
+            if !self.mensagem.is_empty() {
+                ui.separator();
+                if self.erro {
+                    ui.colored_label(ui.visuals().error_fg_color, &self.mensagem);
+                } else {
+                    ui.label(&self.mensagem);
+                }
+            }
+        });
+    }
+
+    fn barra_lateral(&mut self, ui: &mut egui::Ui) {
+        use utsim_ui_tema::navegacao::{Barra, Grupo, Item};
+        let sem = self.projeto.is_none();
+        let motivo = tx("app-abra_um_projeto");
+        let it = |t, nome| Item::novo(t, nome).bloqueado_se(sem, motivo);
+        let grupos = [
+            Grupo {
+                titulo: None,
+                itens: vec![Item::novo(Tela::Inicio, tx("app-inicio"))],
+            },
+            Grupo {
+                titulo: Some(tx("app-grupo_requisitos")),
+                itens: vec![
+                    it(Tela::Requisitos, tx("app-requisitos")),
+                    it(Tela::Rastreabilidade, tx("app-rastreabilidade")),
+                    it(Tela::Mudancas, tx("app-mudancas")),
+                    it(Tela::Qfd, tx("app-qfd")),
+                ],
+            },
+            Grupo {
+                titulo: Some(tx("app-grupo_fases")),
+                itens: vec![it(Tela::Fases, tx("app-fases"))],
+            },
+            Grupo {
+                titulo: Some(tx("app-grupo_produto")),
+                itens: vec![
+                    it(Tela::Estrutura, tx("app-estrutura")),
+                    it(Tela::Variantes, tx("app-variantes")),
+                    it(Tela::Roteiros, tx("app-roteiros")),
+                    it(Tela::Caracteristicas, tx("app-caracteristicas")),
+                ],
+            },
+            Grupo {
+                titulo: Some(tx("app-grupo_simulacao")),
+                itens: vec![it(Tela::Simulacao, tx("app-simulacao"))],
+            },
+        ];
+        let mut linhas = Vec::new();
+        if let Some(p) = &self.projeto {
+            linhas.push(p.nome.clone());
+            if let Some(f) = p.fases.fases.get(p.fases.atual) {
+                linhas.push(fx("app-fase_atual", &[("fase", sx(f.nome.clone()))]));
+            }
+        }
+        if !self.config.autor.is_empty() {
+            linhas.push(self.config.autor.clone());
+        }
+        Barra {
+            nome: TITULO,
+            cor: COR_APP,
+            icone: Some(ICONE),
+            linhas: &linhas,
+            grupos: &grupos,
+        }
+        .mostrar(ui, &mut self.tela);
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            let mut i = utsim_idiomas::atual();
+            if utsim_idiomas::seletor(ui, "idioma", &mut i) {
+                utsim_idiomas::definir(i);
+                self.config.idioma = Some(i.codigo().to_string());
+                self.config.gravar(self.arquivo_config.as_deref());
+            }
+            if self.projeto.is_some() {
+                ui.add_space(6.0);
+                if ui
+                    .button(tx("app-gravar_revisao"))
+                    .on_hover_text(tx("app-gravar_revisao_ajuda"))
+                    .clicked()
+                {
+                    self.gravar_revisao();
+                }
+            }
+        });
+    }
+
+    fn abertura(&mut self, ui: &mut egui::Ui) {
+        let sem_autor = self.config.autor.trim().is_empty();
+        let precisa = tx("ab-precisa_nome");
+        let acoes = [
+            Acao::nova(
+                "abrir",
+                Simbolo::Abrir,
+                tx("ab-abrir"),
+                tx("ab-abrir_ajuda"),
+            )
+            .principal()
+            .bloqueada_se(sem_autor, precisa),
+            Acao::nova("novo", Simbolo::Novo, tx("ab-novo"), tx("ab-novo_ajuda"))
+                .bloqueada_se(sem_autor, precisa),
+            Acao::nova(
+                "continuar",
+                Simbolo::Continuar,
+                tx("ab-continuar"),
+                tx("ab-continuar_ajuda"),
+            )
+            .bloqueada_se(self.projeto.is_none(), tx("ab-nada_aberto_ainda")),
+        ];
+        let recentes: Vec<Recente> = self.config.recentes.iter().map(Recente::de).collect();
+        let abertura = Abertura {
+            nome: TITULO,
+            subtitulo: tx("app-subtitulo"),
+            cor: COR_APP,
+            icone: Some(ICONE),
+            acoes: &acoes,
+            titulo_recentes: tx("ab-recentes"),
+            recentes: &recentes,
+            onde: Onde {
+                caminho: self.pasta.as_deref(),
+                explicacao: tx("ab-onde_explicacao"),
+            },
+            rotulos: rotulos(),
+        };
+        let mut autor = self.config.autor.clone();
+        let escolha = abertura.mostrar(
+            ui,
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(tx("ab-seu_nome"));
+                    ui.add(egui::TextEdit::singleline(&mut autor).desired_width(240.0));
+                });
+                ui.add_space(12.0);
+            },
+            |_| {},
+        );
+        if autor != self.config.autor {
+            self.config.autor = autor;
+            self.config.gravar(self.arquivo_config.as_deref());
+        }
+        match escolha {
+            Some(Escolha::Acao("abrir")) => {
+                let inicio = self
+                    .config
+                    .recentes
+                    .first()
+                    .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
+                    .unwrap_or_default();
+                if let Some(p) = arquivos::procurar_com(
+                    Tipo::Pasta,
+                    tx("ab-escolha_pasta"),
+                    &[],
+                    &inicio,
+                    &textos(),
+                ) {
+                    self.abrir(&p);
+                }
+            }
+            Some(Escolha::Acao("novo")) => {
+                let pasta = arquivos::documentos()
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default();
+                self.novo = Some(NovoProjeto {
+                    nome: String::new(),
+                    pasta,
+                });
+            }
+            Some(Escolha::Acao("continuar")) => self.tela = Tela::Requisitos,
+            Some(Escolha::Recente(i)) => {
+                if let Some(p) = self.config.recentes.get(i).cloned() {
+                    self.abrir(Path::new(&p));
+                }
+            }
+            Some(Escolha::Esquecer(i)) => {
+                if i < self.config.recentes.len() {
+                    self.config.recentes.remove(i);
+                    self.config.gravar(self.arquivo_config.as_deref());
+                }
+            }
+            Some(Escolha::MostrarPasta(p)) => {
+                let _ = arquivos::mostrar_no_explorador(&p);
+            }
+            Some(Escolha::Acao(_)) | None => {}
+        }
+    }
+
+    fn janela_novo(&mut self, ctx: &egui::Context, mut n: NovoProjeto) {
+        let mut aberta = true;
+        let mut criar = false;
+        egui::Window::new(tx("ab-novo"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut aberta)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                egui::Grid::new("novo_projeto")
+                    .num_columns(2)
+                    .show(ui, |ui| {
+                        ui.label(tx("ab-nome_do_produto"));
+                        ui.add(egui::TextEdit::singleline(&mut n.nome).desired_width(320.0));
+                        ui.end_row();
+                        ui.label(tx("ab-pasta"));
+                        arquivos::campo_com(
+                            ui,
+                            &mut n.pasta,
+                            Tipo::Pasta,
+                            tx("ab-escolha_pasta"),
+                            &[],
+                            320.0,
+                            &textos(),
+                        );
+                        ui.end_row();
+                    });
+                let destino = destino_novo(&n);
+                if let Some(d) = &destino {
+                    ui.label(
+                        RichText::new(fx(
+                            "ab-sera_criada",
+                            &[("pasta", sx(d.display().to_string()))],
+                        ))
+                        .weak(),
+                    );
+                }
+                ui.add_space(6.0);
+                criar = ui
+                    .add_enabled(destino.is_some(), egui::Button::new(tx("ab-criar")))
+                    .clicked();
+            });
+        if criar && let Some(d) = destino_novo(&n) {
+            self.novo = None;
+            self.criar(&d, n.nome.trim());
+        } else if aberta {
+            self.novo = Some(n);
+        } else {
+            self.novo = None;
+        }
+    }
+}
+
+/// A pasta que o "novo projeto" vai criar.
+fn destino_novo(n: &NovoProjeto) -> Option<PathBuf> {
+    let nome = n.nome.trim();
+    if nome.is_empty() || n.pasta.trim().is_empty() {
+        return None;
+    }
+    let limpo: String = nome
+        .chars()
+        .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
+        .collect();
+    Some(PathBuf::from(n.pasta.trim()).join(limpo))
+}
+
+pub fn rotulos() -> Rotulos<'static> {
+    Rotulos {
+        o_que_fazer: tx("ab-o_que_fazer"),
+        onde_salvo: tx("ab-onde_salvo"),
+        nada_aberto: tx("ab-nada_aberto"),
+        nada_aberto_texto: tx("ab-nada_aberto_texto"),
+        aberto_agora: tx("ab-aberto_agora"),
+        mostrar_no_explorador: tx("ab-mostrar_no_explorador"),
+        abrir: tx("ab-abrir_recente"),
+        nao_encontrada: tx("ab-nao_encontrada"),
+        tirar_da_lista: tx("ab-tirar_da_lista"),
+    }
+}
+
+pub fn textos() -> Textos<'static> {
+    Textos {
+        procurar: tx("ab-procurar"),
+        ajuda: tx("ab-procurar_ajuda"),
+        dica_pasta: tx("ab-dica_pasta"),
+        dica_arquivo: tx("ab-dica_arquivo"),
+        todos_os_arquivos: tx("ab-todos_os_arquivos"),
+    }
+}
+
+/// As fases padrão na língua de agora.
+pub fn fases_padrao() -> ModeloFases {
+    ModeloFases::com(&[
+        (
+            tx("fase-ideia"),
+            tx("fase-ideia_objetivo"),
+            &[tx("fase-ideia_c1"), tx("fase-ideia_c2")],
+        ),
+        (
+            tx("fase-conceito"),
+            tx("fase-conceito_objetivo"),
+            &[tx("fase-conceito_c1"), tx("fase-conceito_c2")],
+        ),
+        (
+            tx("fase-projeto"),
+            tx("fase-projeto_objetivo"),
+            &[tx("fase-projeto_c1"), tx("fase-projeto_c2")],
+        ),
+        (
+            tx("fase-validacao"),
+            tx("fase-validacao_objetivo"),
+            &[tx("fase-validacao_c1"), tx("fase-validacao_c2")],
+        ),
+        (
+            tx("fase-lancamento"),
+            tx("fase-lancamento_objetivo"),
+            &[tx("fase-lancamento_c1"), tx("fase-lancamento_c2")],
+        ),
+    ])
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        utsim_ui_tema::maximizar_no_inicio(ui.ctx());
+        self.draw(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.gravar_se_mudou();
+    }
+}
+
+/// A data de hoje, para os registros.
+pub fn hoje() -> String {
+    config::hoje()
+}
