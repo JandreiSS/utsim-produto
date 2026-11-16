@@ -4,45 +4,30 @@
 
 use std::process::ExitCode;
 
-use eframe::egui;
 use utsim_produto_app::{App, ICONE, TITULO};
 
 fn main() -> ExitCode {
     // A primeira vez segue a língua do sistema; a guardada vale por cima (`App::new`).
     utsim_idiomas::definir(utsim_idiomas::Idioma::inicial());
-    if let Some(a) = std::env::args().nth(1) {
-        match a.as_str() {
-            "--versao" | "--version" | "-V" => {
-                println!("utsim-produto {}", env!("CARGO_PKG_VERSION"));
-                return ExitCode::SUCCESS;
-            }
-            "--ajuda" | "--help" | "-h" => {
-                println!(
-                    "utsim-produto\n  abre a janela do UTSim Desenvolvimento de Produto
+    if let Some(c) = utsim_ui_tema::janela::versao_ou_ajuda(
+        std::env::args().nth(1).as_deref(),
+        "utsim-produto",
+        env!("CARGO_PKG_VERSION"),
+        "utsim-produto\n  abre a janela do UTSim Desenvolvimento de Produto
   --utsim-abrir=<pasta do projeto | produto.json>   abre o projeto
   --utsim-abrir=<modelo.ron> --utsim-no=<nó>   abre o projeto de onde veio o modelo, no roteiro do nó
-  --utsim-pedido=<id.utsim-pedido.json>   atende o pedido de outro app e responde ao fechar"
-                );
-                return ExitCode::SUCCESS;
-            }
-            _ => {}
-        }
+  --utsim-pedido=<id.utsim-pedido.json>   atende o pedido de outro app e responde ao fechar",
+    ) {
+        return c;
     }
     let chegada = utsim_produto_app::integracao::Chegada::de_args(std::env::args().skip(1));
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title(TITULO)
-        .with_inner_size([1180.0, 780.0])
-        .with_min_inner_size([800.0, 520.0])
-        .with_maximized(true);
-    if let Some((w, h, rgba)) = utsim_ui_tema::familia::png_rgba(ICONE) {
-        viewport = viewport.with_icon(std::sync::Arc::new(egui::IconData {
-            rgba,
-            width: w as u32,
-            height: h as u32,
-        }));
-    }
     let options = eframe::NativeOptions {
-        viewport,
+        viewport: utsim_ui_tema::janela::viewport(
+            TITULO,
+            [1180.0, 780.0],
+            [800.0, 520.0],
+            Some(ICONE),
+        ),
         ..Default::default()
     };
     let result = eframe::run_native(
@@ -58,11 +43,5 @@ fn main() -> ExitCode {
             Ok(Box::new(app))
         }),
     );
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("erro na janela: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    utsim_ui_tema::janela::saida(result)
 }
