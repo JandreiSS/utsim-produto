@@ -11,9 +11,14 @@
 //! - [`simulacao`]: o modelo do UTSim gerado a partir do produto, ou os tempos e as
 //!   características gravados num modelo que já existe.
 //! - [`pasta`]: a pasta do projeto (`produto.json` e as revisões).
+//! - [`diario`]: o diário de operações, para várias pessoas editarem o mesmo projeto.
+//! - [`assinaturas`]: as aprovações e decisões dos portões seladas com a chave de quem
+//!   decidiu.
 //!
 //! As datas vêm de quem chama (texto `AAAA-MM-DD`); o crate nunca lê o relógio.
 
+pub mod assinaturas;
+pub mod diario;
 pub mod estrutura;
 pub mod fases;
 pub mod pasta;
@@ -28,7 +33,7 @@ pub use estrutura::{Componente, Item, TipoItem, Troca, Variante};
 pub use fases::{Decisao, Fase, ModeloFases};
 pub use qfd::Qfd;
 pub use requisitos::{PedidoMudanca, Requisito, TipoRequisito};
-pub use roteiros::{Caracteristica, Classe, Operacao};
+pub use roteiros::{Caracteristica, Classe, EstudoCapacidade, Operacao};
 
 /// Versão do formato de `produto.json`. Um arquivo de formato maior é recusado.
 pub const FORMATO: u32 = 1;
@@ -67,9 +72,17 @@ pub struct Projeto {
     /// absoluto), para abrir os nós na Qualidade.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modelo: Option<String>,
+    /// O resumo (SHA-256) do que vai para a simulação quando o modelo foi gerado ou
+    /// atualizado por último: mudou, o modelo está para trás.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modelo_resumo: Option<String>,
     /// O próximo [`Id`] livre.
     #[serde(default = "um")]
     pub proximo_id: Id,
+    /// Ids sorteados em vez de seguidos: com o diário, duas pessoas criando ao mesmo tempo
+    /// nunca pegam o mesmo id.
+    #[serde(skip)]
+    pub ids_soltos: bool,
 }
 
 fn formato_um() -> u32 {
@@ -78,6 +91,14 @@ fn formato_um() -> u32 {
 
 fn um() -> Id {
     1
+}
+
+/// Um número sorteado (a semente aleatória de cada `RandomState`, sem relógio).
+fn sorteio() -> Id {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u8(0);
+    h.finish() as Id
 }
 
 impl Projeto {
@@ -97,12 +118,23 @@ impl Projeto {
             caracteristicas: Vec::new(),
             qfd: Qfd::default(),
             modelo: None,
+            modelo_resumo: None,
             proximo_id: 1,
+            ids_soltos: false,
         }
     }
 
     /// Um [`Id`] novo.
     pub fn novo_id(&mut self) -> Id {
+        if self.ids_soltos {
+            let usados = self.ids_em_uso();
+            loop {
+                let id = sorteio();
+                if id >= 1_000 && !usados.contains(&id) {
+                    return id;
+                }
+            }
+        }
         // Depois de uma edição à mão, nunca devolve um id já em uso.
         let maior = self.maior_id();
         if self.proximo_id <= maior {
@@ -113,23 +145,46 @@ impl Projeto {
         id
     }
 
-    fn maior_id(&self) -> Id {
-        let mut m = 0;
+    fn ids_em_uso(&self) -> std::collections::HashSet<Id> {
+        let mut v = std::collections::HashSet::new();
         for r in &self.requisitos {
-            m = m.max(r.id);
-            for e in &r.especificacoes {
-                m = m.max(e.id);
-            }
-            for v in &r.verificacoes {
-                m = m.max(v.id);
-            }
+            v.insert(r.id);
+            v.extend(r.especificacoes.iter().map(|e| e.id));
+            v.extend(r.verificacoes.iter().map(|e| e.id));
         }
-        m = self.mudancas.iter().map(|x| x.id).fold(m, Id::max);
-        m = self.itens.iter().map(|x| x.id).fold(m, Id::max);
-        m = self.variantes.iter().map(|x| x.id).fold(m, Id::max);
-        m = self.operacoes.iter().map(|x| x.id).fold(m, Id::max);
-        m = self.caracteristicas.iter().map(|x| x.id).fold(m, Id::max);
-        m
+        v.extend(self.mudancas.iter().map(|x| x.id));
+        v.extend(self.itens.iter().map(|x| x.id));
+        v.extend(self.variantes.iter().map(|x| x.id));
+        v.extend(self.operacoes.iter().map(|x| x.id));
+        v.extend(self.caracteristicas.iter().map(|x| x.id));
+        v
+    }
+
+    fn maior_id(&self) -> Id {
+        self.ids_em_uso().into_iter().max().unwrap_or(0)
+    }
+
+    /// O resumo do que vai para a simulação (itens, variantes, operações, características).
+    pub fn resumo_simulacao(&self) -> String {
+        let v = serde_json::json!([
+            self.itens,
+            self.variantes,
+            self.operacoes,
+            self.caracteristicas
+                .iter()
+                .map(|c| (c.id, &c.nome, c.nominal, c.lie, c.lse, c.operacao, c.desvio))
+                .collect::<Vec<_>>(),
+        ]);
+        utsim_diario::sha256_hex(v.to_string().as_bytes())
+    }
+
+    /// Se o modelo ligado ficou para trás (os roteiros mudaram depois de gerado).
+    pub fn modelo_desatualizado(&self) -> bool {
+        self.modelo.is_some()
+            && self
+                .modelo_resumo
+                .as_ref()
+                .is_some_and(|r| *r != self.resumo_simulacao())
     }
 
     pub fn item(&self, id: Id) -> Option<&Item> {

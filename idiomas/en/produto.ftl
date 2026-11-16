@@ -228,7 +228,7 @@ qfd-correlacao_entre = { $a } × { $b }: click to change (++, +, −, −−, no
 qfd-sentido_ajuda = Direction of improvement: click to change (increase, on target, decrease).
 qfd-sem_nome = (unnamed)
 qfd-solta = No need is linked to this characteristic.
-qfd-clique_editar = Click to edit.
+qfd-clique_editar = Click to edit; drag to change the order.
 qfd-avaliacao = Competitive assessment
 qfd-peso_ajuda = Weight from 1 to 5: click adds, right-click subtracts.
 qfd-necessidade = Customer need
@@ -538,7 +538,82 @@ int-no_aberto = Opened from simulator node { $no }: the routing of the item that
 int-no_sem_roteiro = No routing of this project goes through resource { $no }.
 int-sem_qualidade = UTSim Qualidade is not installed on this computer: install it from the UTSim launcher.
 int-qualidade = Quality
-int-qualidade_ajuda = Opens UTSim Qualidade on this operation’s node, in the last generated or updated model.
+int-qualidade_ajuda = Opens UTSim Qualidade on this operation’s node, in the last generated or updated model. When it closes, the capability study comes back with the Cpk.
 int-qualidade_sem_operacao = First choose the operation where the characteristic is measured.
 int-qualidade_sem_modelo = First generate or update the model on the For the simulation screen.
 int-qualidade_aberta = UTSim Qualidade opened on node { $no }.
+
+## diário, assinaturas e modelo ligado
+
+app-grupo_equipe = Team
+app-diario = Journal
+dia-chegou = Changes from other people arrived.
+dia-titulo = Journal
+dia-explicacao = Several people can edit this project at the same time, each on their own computer, with the folder on Google Drive. Each save becomes a new file, signed with the key of whoever saved it; the app merges everyone’s saves every few seconds. Changes to the same field: the most recent one wins.
+dia-confere = Everything checks out
+dia-resumo = { $lotes } saves by { $pessoas } people, all signed by whoever saved them. { $selos } gate signatures.
+dia-problemas = Something does not check out
+dia-selos_ruins = { $n ->
+    [one] A gate signature does not check out (the file was edited).
+   *[other] { $n } gate signatures do not check out (the files were edited).
+}
+dia-problemas_ajuda = A save that does not check out is left out of the project. This reveals a change made outside the app but does not prevent it, and it is not a legally valid signature.
+dia-pendentes = { $n ->
+    [one] One file is still arriving through sync.
+   *[other] { $n } files are still arriving through sync.
+}
+dia-pessoas = People
+dia-ninguem = Nobody has saved yet.
+dia-voce = you
+dia-n_lotes = { $n ->
+    [one] 1 save
+   *[other] { $n } saves
+}
+dia-ultima = last on { $quando }
+dia-n_selos = { $n ->
+    [one] 1 gate signature
+   *[other] { $n } gate signatures
+}
+dia-sua_chave = Your key on this computer starts with { $chave }. It stays in your profile, never in the project folder.
+dia-linha = Saves
+dia-sem_lotes = No saves yet: the first change creates one.
+dia-n_ops = { $n ->
+    [one] 1 change
+   *[other] { $n } changes
+}
+dia-mais_antigos = and { $n } older saves.
+dia-area_revisao = Revision
+dia-area_projeto = Project
+dia-prob_hash = A save by { $pessoa } was edited after being saved and was left out.
+dia-prob_assinatura = A save by { $pessoa } has a signature that does not check out and was left out.
+dia-prob_autor = A save in the name of { $pessoa } was signed by another key and was left out.
+dia-prob_corpo = A file in the folder of { $pessoa } is not a save of the app and was left out.
+dia-prob_falta = Saves by { $pessoa } are missing after number { $n } (is the folder still syncing?).
+dia-prob_ordem = Save { $n } by { $pessoa } does not point to the previous one.
+dia-prob_bifurcacao = { $pessoa } has two different saves number { $n } (a restored backup?).
+fas-assinar = Sign
+fas-assinar_ajuda = Seals your approval with the key of this computer. If the phase changes later, the signature warns.
+fas-assinada_ok = Signature saved.
+fas-assinada = signed
+fas-assinada_mudou = changed since
+fas-assinatura_invalida = does not check out
+fas-assinada_ajuda = Signed by { $quem }, key { $chave }.
+sim-ligado = Linked model: { $arquivo }
+sim-ligado_em_dia = Linked model, up to date: { $arquivo }
+sim-ligado_pilula = linked
+sim-para_tras_pilula = behind
+sim-para_tras = The model { $arquivo } is behind: the structure, the routings or the characteristics changed after it was saved.
+sim-atualizar_ligado = Update the linked model
+sim-atualizar_ligado_ajuda = Writes the times, capacities, setups and characteristics into the model, without touching the layout.
+sim-ligado_sumiu = The model file is no longer there. Generate a new one below.
+
+## capacidade que volta da Qualidade
+
+car-cpk = Cpk
+car-cpk_aguardando = waiting…
+car-cpk_aguardando_ajuda = UTSim Qualidade is open on this characteristic’s node. Run the capability study there and close the app: the Cpk comes back here.
+car-cpk_ajuda = No capability study yet. The Quality button opens UTSim Qualidade on the node; when it closes, the Cp and Cpk come back here.
+car-cpk_historico = Capability studies (newest first):
+car-cpk_chegou = The capability of { $nome } came back from Qualidade: Cpk { $cpk }.
+car-cpk_sem_estudo = Qualidade closed without a capability study of { $nome }.
+car-cpk_erro = Qualidade did not run the study of { $nome }: { $erro }

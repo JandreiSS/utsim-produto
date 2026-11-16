@@ -231,7 +231,7 @@ qfd-correlacao_entre = { $a } × { $b }: fai clic per cambiare (++, +, −, −�
 qfd-sentido_ajuda = Direzione di miglioramento: fai clic per cambiare (aumentare, target, diminuire).
 qfd-sem_nome = (senza nome)
 qfd-solta = Nessuna esigenza collegata a questa caratteristica.
-qfd-clique_editar = Fai clic per modificare.
+qfd-clique_editar = Fai clic per modificare; trascina per cambiare l’ordine.
 qfd-avaliacao = Valutazione competitiva
 qfd-peso_ajuda = Peso da 1 a 5: il clic aggiunge, il tasto destro toglie.
 qfd-necessidade = Esigenza del cliente
@@ -541,7 +541,82 @@ int-no_aberto = Aperto dal nodo { $no } del simulatore: il ciclo dell’elemento
 int-no_sem_roteiro = Nessun ciclo di questo progetto passa per la risorsa { $no }.
 int-sem_qualidade = UTSim Qualidade non è installato su questo computer: installalo dal launcher di UTSim.
 int-qualidade = Qualità
-int-qualidade_ajuda = Apre UTSim Qualidade sul nodo di questa operazione, nell’ultimo modello generato o aggiornato.
+int-qualidade_ajuda = Apre UTSim Qualidade sul nodo di questa operazione, nell’ultimo modello generato o aggiornato. Alla chiusura, lo studio di capacità torna con il Cpk.
 int-qualidade_sem_operacao = Scegli prima l’operazione in cui si misura la caratteristica.
 int-qualidade_sem_modelo = Genera o aggiorna prima il modello nella schermata Per la simulazione.
 int-qualidade_aberta = UTSim Qualidade aperto sul nodo { $no }.
+
+## diário, assinaturas e modelo ligado
+
+app-grupo_equipe = Squadra
+app-diario = Diario
+dia-chegou = Sono arrivate modifiche di altre persone.
+dia-titulo = Diario
+dia-explicacao = Più persone possono modificare questo progetto nello stesso momento, ognuna sul proprio computer, con la cartella su Google Drive. Ogni salvataggio diventa un file nuovo, firmato con la chiave di chi ha salvato; l’app unisce i salvataggi di tutti ogni pochi secondi. Modifiche allo stesso campo: vale la più recente.
+dia-confere = Tutto torna
+dia-resumo = { $lotes } salvataggi di { $pessoas } persone, tutti firmati da chi ha salvato. { $selos } firme di gate.
+dia-problemas = Qualcosa non torna
+dia-selos_ruins = { $n ->
+    [one] Una firma di gate non torna (il file è stato modificato).
+   *[other] { $n } firme di gate non tornano (i file sono stati modificati).
+}
+dia-problemas_ajuda = Un salvataggio che non torna resta fuori dal progetto. Questo rivela una modifica fatta fuori dall’app, ma non la impedisce, e non è una firma con valore legale.
+dia-pendentes = { $n ->
+    [one] Un file sta ancora arrivando dalla sincronizzazione.
+   *[other] { $n } file stanno ancora arrivando dalla sincronizzazione.
+}
+dia-pessoas = Persone
+dia-ninguem = Nessuno ha ancora salvato.
+dia-voce = tu
+dia-n_lotes = { $n ->
+    [one] 1 salvataggio
+   *[other] { $n } salvataggi
+}
+dia-ultima = ultimo il { $quando }
+dia-n_selos = { $n ->
+    [one] 1 firma di gate
+   *[other] { $n } firme di gate
+}
+dia-sua_chave = La tua chiave su questo computer inizia con { $chave }. Resta nel tuo profilo, mai nella cartella del progetto.
+dia-linha = Salvataggi
+dia-sem_lotes = Nessun salvataggio ancora: la prima modifica ne crea uno.
+dia-n_ops = { $n ->
+    [one] 1 modifica
+   *[other] { $n } modifiche
+}
+dia-mais_antigos = e altri { $n } salvataggi più vecchi.
+dia-area_revisao = Revisione
+dia-area_projeto = Progetto
+dia-prob_hash = Un salvataggio di { $pessoa } è stato modificato dopo il salvataggio ed è rimasto fuori.
+dia-prob_assinatura = Un salvataggio di { $pessoa } ha una firma che non torna ed è rimasto fuori.
+dia-prob_autor = Un salvataggio a nome di { $pessoa } è stato firmato da un’altra chiave ed è rimasto fuori.
+dia-prob_corpo = Un file nella cartella di { $pessoa } non è un salvataggio dell’app ed è rimasto fuori.
+dia-prob_falta = Mancano salvataggi di { $pessoa } dopo il numero { $n } (la cartella si sta ancora sincronizzando?).
+dia-prob_ordem = Il salvataggio { $n } di { $pessoa } non punta al precedente.
+dia-prob_bifurcacao = { $pessoa } ha due salvataggi { $n } diversi (un backup ripristinato?).
+fas-assinar = Firma
+fas-assinar_ajuda = Sigilla la tua approvazione con la chiave di questo computer. Se la fase cambia dopo, la firma lo segnala.
+fas-assinada_ok = Firma salvata.
+fas-assinada = firmata
+fas-assinada_mudou = cambiata dopo
+fas-assinatura_invalida = non torna
+fas-assinada_ajuda = Firmata da { $quem }, chiave { $chave }.
+sim-ligado = Modello collegato: { $arquivo }
+sim-ligado_em_dia = Modello collegato e aggiornato: { $arquivo }
+sim-ligado_pilula = collegato
+sim-para_tras_pilula = indietro
+sim-para_tras = Il modello { $arquivo } è rimasto indietro: la struttura, i cicli o le caratteristiche sono cambiati dopo il salvataggio.
+sim-atualizar_ligado = Aggiorna il modello collegato
+sim-atualizar_ligado_ajuda = Scrive i tempi, le capacità, i setup e le caratteristiche nel modello, senza toccare il layout.
+sim-ligado_sumiu = Il file del modello non c’è più. Generane uno nuovo qui sotto.
+
+## capacidade que volta da Qualidade
+
+car-cpk = Cpk
+car-cpk_aguardando = in attesa…
+car-cpk_aguardando_ajuda = UTSim Qualidade è aperto sul nodo di questa caratteristica. Fai lì lo studio di capacità e chiudi l’app: il Cpk torna qui.
+car-cpk_ajuda = Ancora nessuno studio di capacità. Il pulsante Qualità apre UTSim Qualidade sul nodo; alla chiusura, il Cp e il Cpk tornano qui.
+car-cpk_historico = Studi di capacità (il più recente prima):
+car-cpk_chegou = La capacità di { $nome } è tornata da Qualidade: Cpk { $cpk }.
+car-cpk_sem_estudo = Qualidade è stato chiuso senza uno studio di capacità di { $nome }.
+car-cpk_erro = Qualidade non ha fatto lo studio di { $nome }: { $erro }

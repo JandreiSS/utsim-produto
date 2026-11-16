@@ -1,5 +1,6 @@
 //! As telas do app.
 
+pub mod diario;
 pub mod estrutura;
 pub mod fases;
 pub mod qfd;

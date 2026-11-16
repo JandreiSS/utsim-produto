@@ -6,11 +6,14 @@ use eframe::egui::{self, vec2};
 use utsim_idiomas::Idioma;
 use utsim_produto_app::texto::{TEXTOS, tx};
 use utsim_produto_app::{App, Tela};
-use utsim_produto_core::fases::Decisao;
+use utsim_produto_core::assinaturas::{self, Aprovacao, Papel};
+use utsim_produto_core::diario::Compartilhado;
+use utsim_produto_core::fases::{Aprovador, Decisao};
 use utsim_produto_core::pasta;
+use utsim_produto_core::simulacao::{self, Config};
 use utsim_ui_tema::captura::{Captura, Imagem};
 
-const TELAS: [Tela; 11] = [
+const TELAS: [Tela; 12] = [
     Tela::Requisitos,
     Tela::Rastreabilidade,
     Tela::Mudancas,
@@ -21,8 +24,21 @@ const TELAS: [Tela; 11] = [
     Tela::Roteiros,
     Tela::Caracteristicas,
     Tela::Simulacao,
+    Tela::Diario,
     Tela::Inicio,
 ];
+
+/// O projeto como está na pasta (a base mais o diário).
+fn ler(pasta_p: &std::path::Path) -> utsim_produto_core::Projeto {
+    Compartilhado::abrir(pasta_p).unwrap().1
+}
+
+fn agora_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+}
 
 fn quadros(app: &mut App, ctx: &egui::Context, n: usize) {
     for _ in 0..n {
@@ -66,7 +82,7 @@ fn todas_as_telas_nas_cinco_linguas() {
                 .clone(),
         );
         app.gravar_se_mudou();
-        let lido = pasta::abrir(&pasta_p).unwrap();
+        let lido = ler(&pasta_p);
         assert_eq!(Some(&lido), app.projeto.as_ref());
     }
     utsim_idiomas::definir_nesta_thread(None);
@@ -92,7 +108,8 @@ fn revisao_e_portao() {
         .decidir(Decisao::Seguir, "Ana", "2026-11-13", "")
         .unwrap();
     app.gravar_se_mudou();
-    assert_eq!(pasta::abrir(&pasta_p).unwrap().fases.atual, 1);
+    assert_eq!(ler(&pasta_p).fases.atual, 1);
+    assert_eq!(ler(&pasta_p).revisao, 1);
     // Reabrir pelos recentes.
     let mut outro = App::new(Some(dir.path().join("cfg.json")));
     assert_eq!(outro.config.recentes.len(), 1);
@@ -129,6 +146,25 @@ fn capturas() {
     app.config.autor = "Ana".into();
     assert!(app.criar(&dir.path().join("Bicicleta"), "Bicicleta"));
     preencher(&mut app);
+    // Estudos de capacidade que voltaram da Qualidade, e um esperando.
+    let p = app.projeto.as_mut().unwrap();
+    for (k, (cp, cpk)) in [(1.62, 1.41), (1.20, 1.08)].into_iter().enumerate() {
+        if let Some(c) = p.caracteristicas.get_mut(k) {
+            c.capacidade.push(utsim_produto_core::EstudoCapacidade {
+                data: "2026-11-16".into(),
+                cp: Some(cp),
+                cpk: Some(cpk),
+                ..Default::default()
+            });
+        }
+    }
+    if let Some(c) = p.caracteristicas.get(2) {
+        let id = c.id;
+        app.aguardando.push((
+            utsim_troca::Pedido::novo("produto 0", utsim_troca::acao::EDITAR_NO),
+            id,
+        ));
+    }
     for (t, nome) in [
         (Tela::Requisitos, "produto_requisitos"),
         (Tela::Fases, "produto_fases"),
@@ -144,6 +180,77 @@ fn capturas() {
         let img = cap.imagem(3, |ui| app.draw(ui));
         conferir(&img, nome);
     }
+
+    // Duas pessoas: o Beto grava no mesmo projeto pelo computador dele; a Ana vê chegar,
+    // aprova a fase e assina.
+    app.gravar_se_mudou();
+    let pasta_b = dir.path().join("Bicicleta");
+    let (mut beto, mut pb) = Compartilhado::abrir(&pasta_b).unwrap();
+    pb.requisitos[0].texto.push_str(" Revisto pelo Beto.");
+    pb.qfd.necessidades[0].peso = 4;
+    let chave_beto = utsim_diario::Chave::de_semente([7; 32]);
+    assert!(
+        beto.gravar(&chave_beto, "Beto", &pb, agora_ms() + 1000)
+            .unwrap()
+    );
+    app.ler_outros(None);
+    let p = app.projeto.as_mut().unwrap();
+    assert!(p.requisitos[0].texto.ends_with("Revisto pelo Beto."));
+    p.fases.fases[0].aprovadores = vec![
+        Aprovador {
+            nome: "Ana".into(),
+            aprovou: Some(true),
+            data: "2026-11-16".into(),
+        },
+        Aprovador {
+            nome: "Beto".into(),
+            aprovou: Some(true),
+            data: "2026-11-16".into(),
+        },
+        Aprovador {
+            nome: "Carla".into(),
+            aprovou: None,
+            data: String::new(),
+        },
+    ];
+    let f = &p.fases.fases[0];
+    let mut a = Aprovacao {
+        projeto: p.nome.clone(),
+        fase: 0,
+        nome_fase: f.nome.clone(),
+        pessoa: "Ana".into(),
+        papel: Papel::Aprovador { aprovou: true },
+        data: "2026-11-16".into(),
+        conteudo: assinaturas::resumo_fase(f),
+    };
+    app.gravar_se_mudou();
+    app.assinar(&a);
+    a.pessoa = "Beto".into();
+    assinaturas::assinar(&pasta_b, &chave_beto, &a, agora_ms() + 2000).unwrap();
+    app.ler_outros(None);
+    assert_eq!(app.selos.len(), 2);
+    app.fases.sel = Some(0);
+    app.tela = Tela::Fases;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_fases_assinadas");
+    app.tela = Tela::Diario;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_diario");
+
+    // O modelo ligado fica para trás quando um roteiro muda.
+    let ron = dir.path().join("bicicleta.ron");
+    let p = app.projeto.as_mut().unwrap();
+    simulacao::exportar(p, &Config::default(), &ron, Some(&pasta_b)).unwrap();
+    p.modelo = Some(ron.display().to_string());
+    p.modelo_resumo = Some(p.resumo_simulacao());
+    assert!(!p.modelo_desatualizado());
+    let c = &mut p.caracteristicas[0];
+    c.lse = c.lse.map(|x| x + 0.5);
+    assert!(p.modelo_desatualizado());
+    app.tela = Tela::Simulacao;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_simulacao_para_tras");
+
     assert!(!tx("app-requisitos").is_empty());
     utsim_idiomas::definir_nesta_thread(None);
 }

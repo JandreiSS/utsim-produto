@@ -79,6 +79,192 @@ pub struct Caracteristica {
     /// O desvio-padrão esperado do processo (0: um oitavo da tolerância, Cp 1,33).
     #[serde(default)]
     pub desvio: f64,
+    /// Os estudos de capacidade que voltaram do UTSim Qualidade, do mais antigo ao mais
+    /// novo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capacidade: Vec<EstudoCapacidade>,
+}
+
+/// Um estudo de capacidade de uma característica, feito no UTSim Qualidade (com os dados
+/// simulados do nó ou com medições) e devolvido na resposta do pedido.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EstudoCapacidade {
+    /// `AAAA-MM-DD`.
+    pub data: String,
+    /// O título do estudo ou da aplicação na Qualidade.
+    #[serde(default)]
+    pub titulo: String,
+    /// O nó (processador) do modelo, quando veio de um.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub n: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desvio: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpk: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pp: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ppk: Option<f64>,
+}
+
+/// Como está um Cpk: a meta usual é 1,33.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NivelCpk {
+    /// 1,33 ou mais.
+    Capaz,
+    /// De 1,00 a 1,33.
+    Justo,
+    /// Abaixo de 1,00.
+    Incapaz,
+}
+
+impl EstudoCapacidade {
+    pub fn nivel(&self) -> Option<NivelCpk> {
+        let k = self.cpk?;
+        Some(if k >= 1.33 {
+            NivelCpk::Capaz
+        } else if k >= 1.0 {
+            NivelCpk::Justo
+        } else {
+            NivelCpk::Incapaz
+        })
+    }
+
+    /// Se o estudo traz algum índice.
+    pub fn tem_indice(&self) -> bool {
+        self.cp.is_some() || self.cpk.is_some() || self.pp.is_some() || self.ppk.is_some()
+    }
+}
+
+/// Um número como a Qualidade escreve nos indicadores (`1,45`, `1.234,5`, `0.98`, `—`).
+pub fn numero(v: &serde_json::Value) -> Option<f64> {
+    if let Some(x) = v.as_f64() {
+        return x.is_finite().then_some(x);
+    }
+    let t = v.as_str()?.trim().trim_end_matches('%').trim();
+    let t = if t.contains(',') {
+        t.replace('.', "").replace(',', ".")
+    } else {
+        t.to_string()
+    };
+    t.parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+fn sem_acento(s: &str) -> String {
+    s.trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' => 'a',
+            'é' | 'ê' => 'e',
+            'í' => 'i',
+            'ó' | 'ô' | 'õ' => 'o',
+            'ú' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// Os estudos de capacidade de uma resposta da Qualidade (`resultado.dados`), com o título
+/// de cada um. Aceita as duas formas:
+///
+/// - a do estudo (`aplicacoes[]` com `ferramenta`, `titulo` e `indicadores[]` de `nome`,
+///   `valor` e `nota`): pega as aplicações de capacidade, ou qualquer uma que tenha Cp,
+///   Cpk, Pp ou Ppk;
+/// - uma lista direta (`caracteristicas[]` com `nome`, `n`, `media`, `desvio`, `cp`, `cpk`,
+///   `pp`, `ppk`).
+pub fn estudos_da_resposta(dados: &serde_json::Value, data: &str) -> Vec<EstudoCapacidade> {
+    let mut v = Vec::new();
+    let vazio = Vec::new();
+    for a in dados
+        .get("aplicacoes")
+        .and_then(|a| a.as_array())
+        .unwrap_or(&vazio)
+    {
+        let mut e = EstudoCapacidade {
+            data: data.to_string(),
+            titulo: a
+                .get("titulo")
+                .and_then(|t| t.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            ..Default::default()
+        };
+        for k in a
+            .get("indicadores")
+            .and_then(|i| i.as_array())
+            .unwrap_or(&vazio)
+        {
+            let nome = sem_acento(k.get("nome").and_then(|n| n.as_str()).unwrap_or_default());
+            let valor = k.get("valor").and_then(numero);
+            match nome.as_str() {
+                "cp" => e.cp = valor,
+                "cpk" => e.cpk = valor,
+                "pp" => e.pp = valor,
+                "ppk" => e.ppk = valor,
+                "n" => e.n = valor.map(|x| x.max(0.0) as u64),
+                "media" => e.media = valor,
+                "desvio" | "desvio-padrao" | "desvio padrao" => e.desvio = valor,
+                _ => {}
+            }
+        }
+        if e.tem_indice() {
+            v.push(e);
+        }
+    }
+    for c in dados
+        .get("caracteristicas")
+        .and_then(|a| a.as_array())
+        .unwrap_or(&vazio)
+    {
+        let campo = |k: &str| c.get(k).and_then(numero);
+        let e = EstudoCapacidade {
+            data: c
+                .get("data")
+                .and_then(|d| d.as_str())
+                .unwrap_or(data)
+                .to_string(),
+            titulo: c
+                .get("nome")
+                .and_then(|t| t.as_str())
+                .unwrap_or_default()
+                .to_string(),
+            no: c.get("no").and_then(|t| t.as_str()).map(str::to_string),
+            n: campo("n").map(|x| x.max(0.0) as u64),
+            media: campo("media"),
+            desvio: campo("desvio"),
+            cp: campo("cp"),
+            cpk: campo("cpk"),
+            pp: campo("pp"),
+            ppk: campo("ppk"),
+        };
+        if e.tem_indice() {
+            v.push(e);
+        }
+    }
+    v
+}
+
+/// O estudo da resposta que é desta característica: o que tem o nome dela no título, ou o
+/// único (ou o último) quando nenhum tem.
+pub fn estudo_da_caracteristica(
+    estudos: &[EstudoCapacidade],
+    nome: &str,
+) -> Option<EstudoCapacidade> {
+    let n = sem_acento(nome);
+    estudos
+        .iter()
+        .rev()
+        .find(|e| !n.is_empty() && sem_acento(&e.titulo).contains(&n))
+        .or_else(|| estudos.last())
+        .cloned()
 }
 
 /// Um problema de preenchimento de uma característica.
@@ -92,6 +278,11 @@ pub enum Problema {
 }
 
 impl Caracteristica {
+    /// O estudo de capacidade mais recente.
+    pub fn ultimo_estudo(&self) -> Option<&EstudoCapacidade> {
+        self.capacidade.iter().rev().find(|e| e.tem_indice())
+    }
+
     /// O desvio usado na simulação: o dado, ou a tolerância / 8 (Cp = 1,33).
     pub fn desvio_efetivo(&self) -> f64 {
         if self.desvio > 0.0 {

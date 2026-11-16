@@ -409,6 +409,33 @@ impl Projeto {
         Ok(r.versao)
     }
 
+    /// Dá código novo a um requisito ou pedido de mudança com o código de outro (duas pessoas
+    /// criaram ao mesmo tempo). O primeiro da lista fica com o código; a escolha é a mesma em
+    /// todos os computadores. Devolve os pares (antigo, novo).
+    pub fn renumerar_repetidos(&mut self) -> Vec<(String, String)> {
+        let mut trocas = Vec::new();
+        for k in 0..self.requisitos.len() {
+            let c = self.requisitos[k].codigo.clone();
+            if self.requisitos[..k].iter().any(|r| r.codigo == c) {
+                let novo = proximo_codigo(
+                    self.requisitos[k].tipo.prefixo(),
+                    self.requisitos.iter().map(|r| r.codigo.as_str()),
+                );
+                self.requisitos[k].codigo = novo.clone();
+                trocas.push((c, novo));
+            }
+        }
+        for k in 0..self.mudancas.len() {
+            let c = self.mudancas[k].codigo.clone();
+            if self.mudancas[..k].iter().any(|m| m.codigo == c) {
+                let novo = proximo_codigo("PM", self.mudancas.iter().map(|m| m.codigo.as_str()));
+                self.mudancas[k].codigo = novo.clone();
+                trocas.push((c, novo));
+            }
+        }
+        trocas
+    }
+
     /// Um pedido de mudança novo, aberto.
     pub fn novo_pedido_mudanca(&mut self, titulo: &str, autor: &str, data: &str) -> Id {
         let id = self.novo_id();

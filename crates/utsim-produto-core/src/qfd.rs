@@ -186,6 +186,46 @@ impl Qfd {
         }
     }
 
+    /// Leva a necessidade `de` para a posição `para` (a linha da relação vai junto, e as notas
+    /// da avaliação competitiva já moram nela).
+    pub fn mover_necessidade(&mut self, de: usize, para: usize) {
+        let n = self.necessidades.len();
+        if de >= n || para >= n || de == para {
+            return;
+        }
+        self.ajustar();
+        let x = self.necessidades.remove(de);
+        self.necessidades.insert(para, x);
+        let l = self.relacao.remove(de);
+        self.relacao.insert(para, l);
+    }
+
+    /// Leva a característica técnica `de` para a posição `para`: a coluna da relação e a linha
+    /// e a coluna do telhado vão junto, e cada correlação continua entre o mesmo par.
+    pub fn mover_tecnica(&mut self, de: usize, para: usize) {
+        let t = self.tecnicas.len();
+        if de >= t || para >= t || de == para {
+            return;
+        }
+        self.ajustar();
+        // A ordem nova: `ordem[k]` é a posição antiga de quem fica em `k`.
+        let mut ordem: Vec<usize> = (0..t).collect();
+        let x = ordem.remove(de);
+        ordem.insert(para, x);
+        let antes = self.clone();
+        self.tecnicas = ordem.iter().map(|&k| antes.tecnicas[k].clone()).collect();
+        for (n, linha) in self.relacao.iter_mut().enumerate() {
+            *linha = ordem.iter().map(|&k| antes.relacao(n, k)).collect();
+        }
+        let mut corr = vec![vec![0i8; t]; t];
+        for a in 0..t {
+            for b in a + 1..t {
+                corr[a][b] = antes.correlacao(ordem[a], ordem[b]);
+            }
+        }
+        self.correlacao = corr;
+    }
+
     pub fn adicionar_concorrente(&mut self, nome: &str) {
         self.concorrentes.push(nome.to_string());
         self.ajustar();

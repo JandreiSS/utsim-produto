@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
+use utsim_produto_core::assinaturas::{self, Selado};
+use utsim_produto_core::diario::{self, Compartilhado};
 use utsim_produto_core::{ModeloFases, Projeto, pasta};
 use utsim_ui_tema::abertura::{Abertura, Acao, Escolha, Onde, Recente, Rotulos, Simbolo};
 use utsim_ui_tema::arquivos::{self, Textos, Tipo};
@@ -26,6 +28,7 @@ pub enum Tela {
     Roteiros,
     Caracteristicas,
     Simulacao,
+    Diario,
 }
 
 /// A janela "novo projeto".
@@ -58,10 +61,28 @@ pub struct App {
     pub simulacao: telas::simulacao::Estado,
     /// O pedido de outro app (`--utsim-pedido`), respondido ao fechar, e o que impediu.
     pub pedido: Option<(utsim_troca::Pedido, Option<String>)>,
+    /// O diário da pasta aberta (as gravações de cada pessoa).
+    pub compartilhado: Option<Compartilhado>,
+    /// A chave deste computador, lida do perfil na primeira gravação.
+    chave: Option<utsim_diario::Chave>,
+    /// As assinaturas dos portões lidas da pasta.
+    pub selos: Vec<Selado>,
+    /// A última leitura do que outras pessoas gravaram.
+    lido_em: Option<Instant>,
+    /// Os pedidos de capacidade à Qualidade esperando resposta, com a característica.
+    pub aguardando: Vec<(utsim_troca::Pedido, utsim_produto_core::Id)>,
 }
 
-/// Quanto esperar depois da última mudança para gravar.
-const ESPERA_GRAVAR: Duration = Duration::from_millis(800);
+/// Quanto esperar depois da última mudança para gravar (cada gravação é um arquivo do
+/// diário: esperar uma pausa evita um por tecla).
+const ESPERA_GRAVAR: Duration = Duration::from_millis(1500);
+/// De quanto em quanto tempo ler o que outras pessoas gravaram.
+const LER_OUTROS: Duration = Duration::from_secs(3);
+
+/// Milissegundos desde 1970 (UTC).
+fn agora_ms() -> i64 {
+    utsim_pasta::trava::agora_ms() as i64
+}
 
 impl App {
     pub fn new(arquivo_config: Option<PathBuf>) -> App {
@@ -91,7 +112,130 @@ impl App {
             roteiros: Default::default(),
             simulacao: Default::default(),
             pedido: None,
+            compartilhado: None,
+            chave: None,
+            selos: Vec::new(),
+            lido_em: None,
+            aguardando: Vec::new(),
         }
+    }
+
+    /// A pasta dos pedidos e respostas trocados com os outros apps (no perfil, nunca na
+    /// pasta do projeto).
+    pub fn pasta_troca(&self) -> PathBuf {
+        self.arquivo_config
+            .as_ref()
+            .and_then(|c| c.parent().map(|d| d.join("troca")))
+            .unwrap_or_else(|| std::env::temp_dir().join("utsim-produto-troca"))
+    }
+
+    /// Pede à Qualidade o estudo de capacidade da característica no nó (abre o app).
+    pub fn pedir_capacidade(&mut self, id: utsim_produto_core::Id, no: &str) {
+        let (Some(pasta), Some(proj)) = (self.pasta.clone(), self.projeto.as_ref()) else {
+            return;
+        };
+        let (Some(c), Some(m)) = (
+            proj.caracteristicas.iter().find(|c| c.id == id),
+            proj.modelo.as_deref(),
+        ) else {
+            return;
+        };
+        let mut ped = crate::integracao::pedido_capacidade(Path::new(m), no, c, &pasta);
+        let troca = self.pasta_troca();
+        match crate::integracao::pedir_a_qualidade(&mut ped, &troca) {
+            Ok(()) => {
+                self.aguardando.push((ped, id));
+                self.avisar(fx("int-qualidade_aberta", &[("no", sx(no.to_string()))]));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(troca.join(ped.nome_arquivo()));
+                self.falhar(e);
+            }
+        }
+    }
+
+    /// Lê as respostas da Qualidade que chegaram e guarda cada estudo na característica.
+    pub fn colher_respostas(&mut self) {
+        let mut prontos = Vec::new();
+        for (k, (ped, _)) in self.aguardando.iter().enumerate() {
+            match utsim_troca::Resposta::ler(ped) {
+                Ok(None) => {}
+                Ok(Some(r)) => prontos.push((k, Ok(r))),
+                Err(e) => prontos.push((k, Err(e.to_string()))),
+            }
+        }
+        let troca = self.pasta_troca();
+        for (k, r) in prontos.into_iter().rev() {
+            let (ped, id) = self.aguardando.remove(k);
+            let nome = ped.entrada.colunas.first().cloned().unwrap_or_default();
+            let quem = sx(nome.clone());
+            match r {
+                Ok(r) if r.estado == utsim_troca::Estado::Concluido => {
+                    let dados = r.resultado.map(|x| x.dados).unwrap_or_default();
+                    let estudos =
+                        utsim_produto_core::roteiros::estudos_da_resposta(&dados, &hoje());
+                    match utsim_produto_core::roteiros::estudo_da_caracteristica(&estudos, &nome) {
+                        Some(mut e) => {
+                            e.no = ped.contexto.no.clone();
+                            let cpk = e.cpk.map_or("—".to_string(), |x| {
+                                utsim_idiomas::marca_decimal(&format!("{x:.2}"))
+                            });
+                            let c = self.projeto.as_mut().and_then(|p| {
+                                let por_id = p.caracteristicas.iter().position(|c| c.id == id);
+                                let pos = por_id.or_else(|| {
+                                    p.caracteristicas.iter().position(|c| c.nome == nome)
+                                })?;
+                                p.caracteristicas.get_mut(pos)
+                            });
+                            if let Some(c) = c {
+                                c.capacidade.push(e);
+                                self.avisar(fx(
+                                    "car-cpk_chegou",
+                                    &[("nome", quem), ("cpk", sx(cpk))],
+                                ));
+                            }
+                        }
+                        None => self.avisar(fx("car-cpk_sem_estudo", &[("nome", quem)])),
+                    }
+                }
+                Ok(r) => self.falhar(fx(
+                    "car-cpk_erro",
+                    &[("nome", quem), ("erro", sx(r.mensagem.unwrap_or_default()))],
+                )),
+                Err(e) => self.falhar(fx("car-cpk_erro", &[("nome", quem), ("erro", sx(e))])),
+            }
+            // Os arquivos da troca são deste app: já foram lidos.
+            let _ = std::fs::remove_file(troca.join(ped.nome_arquivo()));
+            if let Some(r) = &ped.resposta {
+                let _ = std::fs::remove_file(r);
+            }
+        }
+    }
+
+    /// O arquivo da chave de assinatura, ao lado da configuração (nunca na pasta do projeto).
+    fn arquivo_chave(&self) -> Option<PathBuf> {
+        self.arquivo_config
+            .as_ref()
+            .and_then(|c| c.parent().map(|d| d.join("produto_chave_assinatura.txt")))
+    }
+
+    /// Lê (ou cria) a chave deste computador.
+    fn garantir_chave(&mut self) -> Result<(), String> {
+        if self.chave.is_some() {
+            return Ok(());
+        }
+        let chave = match self.arquivo_chave() {
+            Some(a) => diario::chave_do_perfil(&a).map_err(|e| e.to_string())?,
+            None => utsim_diario::Chave::gerar().map_err(|e| e.to_string())?,
+        };
+        self.chave = Some(chave);
+        Ok(())
+    }
+
+    /// A chave pública deste computador.
+    pub fn minha_chave(&mut self) -> Option<String> {
+        self.garantir_chave().ok()?;
+        self.chave.as_ref().map(utsim_diario::Chave::publica)
     }
 
     pub fn avisar(&mut self, m: impl Into<String>) {
@@ -111,9 +255,21 @@ impl App {
 
     /// Abre o projeto da pasta.
     pub fn abrir(&mut self, p: &Path) -> bool {
-        match pasta::abrir(p) {
-            Ok(proj) => {
+        match Compartilhado::abrir(p) {
+            Ok((c, proj)) => {
                 self.gravar_se_mudou();
+                self.compartilhado = Some(c);
+                self.selos = assinaturas::ler(p);
+                // Os pedidos à Qualidade feitos antes de fechar o app continuam esperando.
+                self.aguardando = crate::integracao::pedidos_pendentes(&self.pasta_troca(), p)
+                    .into_iter()
+                    .filter_map(|(_, ped)| {
+                        let nome = ped.entrada.colunas.first()?;
+                        let id = proj.caracteristicas.iter().find(|c| &c.nome == nome)?.id;
+                        Some((ped, id))
+                    })
+                    .collect();
+                self.lido_em = Some(Instant::now());
                 self.salvo = Some(proj.clone());
                 self.projeto = Some(proj);
                 self.pasta = Some(p.to_path_buf());
@@ -182,8 +338,8 @@ impl App {
     /// Cria um projeto na pasta com o modelo de fases dado.
     pub fn criar_com(&mut self, p: &Path, nome: &str, fases: ModeloFases) -> bool {
         let proj = Projeto::novo(nome, fases);
-        match pasta::criar(p, &proj) {
-            Ok(()) => self.abrir(p),
+        match Compartilhado::criar(p, &proj) {
+            Ok(_) => self.abrir(p),
             Err(e) => {
                 self.falhar(e);
                 false
@@ -193,17 +349,84 @@ impl App {
 
     /// Grava agora, se algo mudou.
     pub fn gravar_se_mudou(&mut self) {
-        let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) else {
-            return;
-        };
-        if self.salvo.as_ref() == Some(proj) {
+        if self.projeto.is_none() || self.salvo == self.projeto {
             self.mudou_em = None;
             return;
         }
-        match pasta::gravar(p, proj) {
-            Ok(()) => {
+        if let Err(e) = self.garantir_chave() {
+            self.falhar(e);
+            return;
+        }
+        let (Some(c), Some(chave), Some(proj)) = (
+            self.compartilhado.as_mut(),
+            self.chave.as_ref(),
+            self.projeto.as_ref(),
+        ) else {
+            return;
+        };
+        match c.gravar(chave, &self.config.autor, proj, agora_ms()) {
+            Ok(_) => {
                 self.salvo = Some(proj.clone());
                 self.mudou_em = None;
+            }
+            Err(e) => self.falhar(e),
+        }
+    }
+
+    /// Lê o que outras pessoas gravaram (de [`LER_OUTROS`] em [`LER_OUTROS`]). Com algo novo,
+    /// o projeto aberto passa a ser o refeito, e os códigos repetidos ganham número novo.
+    pub fn ler_outros(&mut self, ctx: Option<&egui::Context>) {
+        let Some(pasta) = self.pasta.clone() else {
+            return;
+        };
+        if let (Some(t), Some(ctx)) = (self.lido_em, ctx)
+            && t.elapsed() < LER_OUTROS
+        {
+            ctx.request_repaint_after(LER_OUTROS - t.elapsed());
+            return;
+        }
+        self.colher_respostas();
+        // Com uma mudança ainda não gravada, espera a gravação (que vem logo).
+        if self.projeto != self.salvo {
+            return;
+        }
+        self.lido_em = Some(Instant::now());
+        self.selos = assinaturas::ler(&pasta);
+        let Some(c) = self.compartilhado.as_mut() else {
+            return;
+        };
+        match c.atualizar() {
+            Ok(Some(novo)) => {
+                let mut atual = novo.clone();
+                atual.renumerar_repetidos();
+                self.salvo = Some(novo);
+                self.projeto = Some(atual);
+                self.avisar(tx("dia-chegou"));
+            }
+            Ok(None) => {}
+            Err(e) => self.falhar(e),
+        }
+        if let Some(ctx) = ctx {
+            ctx.request_repaint_after(LER_OUTROS);
+        }
+    }
+
+    /// Sela uma aprovação ou decisão de portão com a chave deste computador.
+    pub fn assinar(&mut self, a: &assinaturas::Aprovacao) {
+        let Some(pasta) = self.pasta.clone() else {
+            return;
+        };
+        if let Err(e) = self.garantir_chave() {
+            self.falhar(e);
+            return;
+        }
+        let Some(chave) = self.chave.as_ref() else {
+            return;
+        };
+        match assinaturas::assinar(&pasta, chave, a, agora_ms()) {
+            Ok(_) => {
+                self.selos = assinaturas::ler(&pasta);
+                self.avisar(tx("fas-assinada_ok"));
             }
             Err(e) => self.falhar(e),
         }
@@ -231,9 +454,9 @@ impl App {
         let (Some(p), Some(proj)) = (self.pasta.clone(), self.projeto.as_mut()) else {
             return;
         };
-        match pasta::gravar_revisao(&p, proj) {
+        match pasta::escrever_revisao(&p, proj) {
             Ok(n) => {
-                self.salvo = Some(proj.clone());
+                self.gravar_se_mudou();
                 self.avisar(fx("app-revisao_gravada", &[("n", (n as i64).into())]));
             }
             Err(e) => self.falhar(e),
@@ -253,6 +476,9 @@ impl App {
                 return;
             }
             let autor = self.config.autor.clone();
+            let minha = self.minha_chave();
+            self.fases.selos = self.selos.clone();
+            self.roteiros.aguardando = self.aguardando.iter().map(|(_, id)| *id).collect();
             let Some(proj) = self.projeto.as_mut() else {
                 return;
             };
@@ -274,7 +500,20 @@ impl App {
                     Tela::Roteiros => self.roteiros.roteiros(ui, proj),
                     Tela::Caracteristicas => msg = self.roteiros.caracteristicas(ui, proj),
                     Tela::Simulacao => msg = self.simulacao.ui(ui, proj, self.pasta.as_deref()),
+                    Tela::Diario => {
+                        if let Some(c) = &self.compartilhado {
+                            telas::diario::ui(ui, c, minha.as_deref(), &self.selos, &proj.fases);
+                        }
+                    }
                 });
+            // Uma aprovação ou decisão de portão a selar.
+            if let Some(a) = self.fases.assinar.take() {
+                self.assinar(&a);
+            }
+            // Uma característica a estudar na Qualidade.
+            if let Some((id, no)) = self.roteiros.pedir.take() {
+                self.pedir_capacidade(id, &no);
+            }
             // Pedidos de ir para outra tela (um requisito da rastreabilidade).
             if let Some(t) = self.requisitos.ir_para.take() {
                 self.tela = t;
@@ -289,6 +528,7 @@ impl App {
             self.janela_novo(ui.ctx(), n);
         }
         self.gravar_automatico(ui.ctx());
+        self.ler_outros(Some(ui.ctx()));
     }
 
     fn barra_estado(&mut self, ui: &mut egui::Ui) {
@@ -359,6 +599,10 @@ impl App {
             Grupo {
                 titulo: Some(tx("app-grupo_simulacao")),
                 itens: vec![it(Tela::Simulacao, tx("app-simulacao"))],
+            },
+            Grupo {
+                titulo: Some(tx("app-grupo_equipe")),
+                itens: vec![it(Tela::Diario, tx("app-diario"))],
             },
         ];
         let mut linhas = Vec::new();

@@ -6,6 +6,7 @@ use eframe::egui::{
     vec2,
 };
 use utsim_produto_core::Projeto;
+use utsim_produto_core::assinaturas::{self, Aprovacao, Papel, Selado, Situacao};
 use utsim_produto_core::fases::{Aprovador, Decisao, Entrega, Fase, ItemChecklist, ModeloFases};
 
 use super::Msg;
@@ -19,6 +20,10 @@ pub struct Estado {
     pub sel: Option<usize>,
     decisao: Decisao,
     justificativa: String,
+    /// As assinaturas lidas da pasta (o app põe antes de desenhar).
+    pub selos: Vec<Selado>,
+    /// Uma aprovação ou decisão a selar (o app tira e sela depois de desenhar).
+    pub assinar: Option<Aprovacao>,
 }
 
 impl Default for Estado {
@@ -27,6 +32,8 @@ impl Default for Estado {
             sel: None,
             decisao: Decisao::Seguir,
             justificativa: String::new(),
+            selos: Vec::new(),
+            assinar: None,
         }
     }
 }
@@ -66,6 +73,7 @@ impl Estado {
                 self.sel = Some(para);
             }
         }
+        let nome_projeto = p.nome.clone();
         let m = &mut p.fases;
         ui.horizontal(|ui| {
             if ui.button(format!("+ {}", tx("fas-nova_fase"))).clicked() {
@@ -138,6 +146,18 @@ impl Estado {
             }
             v
         };
+        let resumo = assinaturas::resumo_fase(&m.fases[i]);
+        let nome_fase = m.fases[i].nome.clone();
+        let base = Aprovacao {
+            projeto: nome_projeto,
+            fase: i,
+            nome_fase,
+            pessoa: autor.to_string(),
+            papel: Papel::Aprovador { aprovou: true },
+            data: hoje(),
+            conteudo: resumo,
+        };
+        let selos = std::mem::take(&mut self.selos);
         let mut remover = false;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -274,6 +294,19 @@ impl Estado {
                             if !a.data.is_empty() {
                                 ui.label(RichText::new(&a.data).weak());
                             }
+                            let eu = !autor.trim().is_empty()
+                                && a.nome.trim().to_lowercase() == autor.trim().to_lowercase();
+                            if let Some(s) = assinaturas::do_aprovador(&selos, i, &a.nome) {
+                                selo(ui, s, &situacao_aprovador(s, &base));
+                            } else if eu
+                                && a.aprovou == Some(true)
+                                && ui
+                                    .small_button(tx("fas-assinar"))
+                                    .on_hover_text(tx("fas-assinar_ajuda"))
+                                    .clicked()
+                            {
+                                self.assinar = Some(base.clone());
+                            }
                             if ui.small_button("×").clicked() {
                                 tirar = Some(k);
                             }
@@ -364,6 +397,17 @@ impl Estado {
                                         Ok(()) => {
                                             msg =
                                                 Some(Ok(tx("fas-decisao_registrada").to_string()));
+                                            // Quem decide sela a decisão.
+                                            self.assinar = Some(Aprovacao {
+                                                papel: Papel::Decisao {
+                                                    decisao: self.decisao,
+                                                    justificativa: self
+                                                        .justificativa
+                                                        .trim()
+                                                        .to_string(),
+                                                },
+                                                ..base.clone()
+                                            });
                                             self.justificativa.clear();
                                             self.sel = None;
                                         }
@@ -402,10 +446,46 @@ impl Estado {
             if !d.justificativa.is_empty() {
                 linha.push_str(&format!(" · {}", d.justificativa));
             }
-            ui.label(linha);
+            ui.horizontal(|ui| {
+                ui.label(linha);
+                if let Some(s) = assinaturas::da_decisao(&selos, d) {
+                    selo(ui, s, &assinaturas::situacao(s, m));
+                }
+            });
         }
+        self.selos = selos;
         msg
     }
+}
+
+/// A situação de um selo de aprovador diante da fase como está agora (o resumo de `base`).
+fn situacao_aprovador(s: &Selado, base: &Aprovacao) -> Situacao {
+    match &s.aprovacao {
+        None => Situacao::Invalida,
+        Some(a) if a.conteudo == base.conteudo => Situacao::Valida,
+        Some(_) => Situacao::MudouDepois,
+    }
+}
+
+/// A pílula de uma assinatura: verde valendo, amarela se a fase mudou depois, vermelha se o
+/// arquivo foi mexido. Passando o ponteiro, a chave e o momento.
+fn selo(ui: &mut Ui, s: &Selado, situacao: &Situacao) {
+    let (texto, cor) = match situacao {
+        Situacao::Valida => (tx("fas-assinada"), VERDE),
+        Situacao::MudouDepois => (tx("fas-assinada_mudou"), AMARELO),
+        Situacao::Invalida => (tx("fas-assinatura_invalida"), VERMELHO),
+    };
+    let r = ui
+        .scope(|ui| crate::visual::pilula(ui, texto, cor))
+        .response;
+    let quem = s.aprovacao.as_ref().map_or("?", |a| a.pessoa.as_str());
+    r.on_hover_text(fx(
+        "fas-assinada_ajuda",
+        &[
+            ("quem", sx(quem.to_string())),
+            ("chave", sx(s.chave_curta().to_string())),
+        ],
+    ));
 }
 
 /// O que se arrasta na linha do tempo: o índice da fase.

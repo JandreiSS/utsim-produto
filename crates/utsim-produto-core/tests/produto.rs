@@ -430,3 +430,97 @@ fn do_modelo_volta_ao_projeto_e_ao_item() {
     assert_eq!(p.item_do_recurso("Solda"), Some(quadro));
     assert_eq!(p.item_do_recurso("Nada"), None);
 }
+
+#[test]
+fn qfd_reordenar_linhas_e_colunas() {
+    let mut q = utsim_produto_core::Qfd::default();
+    q.adicionar_necessidade("Leve", 5, None);
+    q.adicionar_necessidade("Barata", 3, None);
+    q.adicionar_tecnica("Massa");
+    q.adicionar_tecnica("Rigidez");
+    q.adicionar_tecnica("Custo");
+    q.adicionar_concorrente("Nós");
+    q.necessidades[0].avaliacoes[0] = 4;
+    q.ciclar_relacao(0, 0); // Leve × Massa = 1
+    q.ciclar_relacao(1, 2); // Barata × Custo = 1
+    q.ciclar_relacao(1, 2); // = 3
+    q.ciclar_correlacao(0, 1); // Massa × Rigidez = ++
+    q.ciclar_correlacao(1, 2);
+    q.ciclar_correlacao(1, 2);
+    q.ciclar_correlacao(1, 2); // Rigidez × Custo = −
+    let imp: Vec<(String, f64)> = q
+        .tecnicas
+        .iter()
+        .map(|t| t.nome.clone())
+        .zip(q.importancia())
+        .collect();
+
+    // A linha vai inteira, com a relação e as notas.
+    q.mover_necessidade(0, 1);
+    assert_eq!(q.necessidades[1].texto, "Leve");
+    assert_eq!(q.necessidades[1].avaliacoes, vec![4]);
+    assert_eq!(q.relacao(1, 0), 1);
+    assert_eq!(q.relacao(0, 2), 3);
+
+    // A coluna vai inteira, e o telhado continua entre os mesmos pares.
+    q.mover_tecnica(0, 2); // Rigidez, Custo, Massa
+    let nomes: Vec<&str> = q.tecnicas.iter().map(|t| t.nome.as_str()).collect();
+    assert_eq!(nomes, ["Rigidez", "Custo", "Massa"]);
+    assert_eq!(q.relacao(1, 2), 1);
+    assert_eq!(q.relacao(0, 1), 3);
+    assert_eq!(q.correlacao(2, 0), 2);
+    assert_eq!(q.correlacao(0, 1), -1);
+    assert_eq!(q.conflitos(), vec![(0, 1)]);
+    let depois: Vec<(String, f64)> = q
+        .tecnicas
+        .iter()
+        .map(|t| t.nome.clone())
+        .zip(q.importancia())
+        .collect();
+    for par in &imp {
+        assert!(depois.contains(par));
+    }
+    // Fora do alcance não faz nada.
+    q.mover_tecnica(5, 0);
+    q.mover_necessidade(0, 9);
+    assert_eq!(q.tecnicas[0].nome, "Rigidez");
+}
+
+#[test]
+fn capacidade_que_volta_da_qualidade() {
+    use utsim_produto_core::roteiros::{NivelCpk, estudo_da_caracteristica, estudos_da_resposta};
+    // A forma do estudo (como a Qualidade responde hoje), com os números à brasileira.
+    let dados = serde_json::json!({
+        "estudo": "Solda",
+        "aplicacoes": [
+            { "titulo": "Pareto dos defeitos", "ferramenta": "pareto",
+              "indicadores": [{ "nome": "Total", "valor": "40", "nota": "" }] },
+            { "titulo": "Capacidade de diametro", "ferramenta": "capacidade",
+              "indicadores": [
+                { "nome": "Cp", "valor": "1,62", "nota": "" },
+                { "nome": "Cpk", "valor": "1,41", "nota": "IC 1,30 a 1,52" },
+                { "nome": "Pp", "valor": "—", "nota": "" },
+                { "nome": "Ppk", "valor": "1.234,5", "nota": "" }
+              ] }
+        ]
+    });
+    let e = estudos_da_resposta(&dados, "2026-11-16");
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].cp, Some(1.62));
+    assert_eq!(e[0].cpk, Some(1.41));
+    assert_eq!(e[0].pp, None);
+    assert_eq!(e[0].ppk, Some(1234.5));
+    assert_eq!(e[0].nivel(), Some(NivelCpk::Capaz));
+    // A forma direta, por característica.
+    let dados = serde_json::json!({ "caracteristicas": [
+        { "nome": "comprimento", "n": 125, "media": 10.01, "cp": 1.1, "cpk": 0.92 },
+        { "nome": "diametro", "cpk": 1.2 }
+    ]});
+    let e = estudos_da_resposta(&dados, "2026-11-16");
+    assert_eq!(e.len(), 2);
+    let d = estudo_da_caracteristica(&e, "Diâmetro").unwrap();
+    assert_eq!(d.nivel(), Some(NivelCpk::Justo));
+    let c = estudo_da_caracteristica(&e, "comprimento").unwrap();
+    assert_eq!((c.n, c.nivel()), (Some(125), Some(NivelCpk::Incapaz)));
+    assert!(estudos_da_resposta(&serde_json::json!({}), "x").is_empty());
+}

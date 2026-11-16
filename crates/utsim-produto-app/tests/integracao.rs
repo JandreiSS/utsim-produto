@@ -116,3 +116,77 @@ fn argumentos_da_qualidade_vao_inteiros() {
         ]
     );
 }
+
+#[test]
+fn cpk_volta_da_qualidade() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pasta, ron) = preparar(dir.path());
+    let mut app = App::new(Some(dir.path().join("cfg5.json")));
+    assert!(app.abrir(&pasta));
+    let p = app.projeto.as_ref().unwrap();
+    let c = p
+        .caracteristicas
+        .iter()
+        .find(|c| c.operacao.is_some())
+        .unwrap()
+        .clone();
+    // O pedido que o botão Qualidade grava (sem abrir o app, que não está instalado aqui).
+    let mut ped = utsim_produto_app::integracao::pedido_capacidade(&ron, "Solda", &c, &pasta);
+    ped.gravar(&app.pasta_troca()).unwrap();
+    assert_eq!(ped.entrada.colunas, vec![c.nome.clone()]);
+
+    // Fechado e aberto de novo, o app ainda espera a resposta.
+    let mut app = App::new(Some(dir.path().join("cfg5.json")));
+    assert!(app.abrir(&pasta));
+    assert_eq!(app.aguardando.len(), 1);
+    assert_eq!(app.aguardando[0].1, c.id);
+
+    // A Qualidade responde ao fechar, no formato do estudo.
+    let mut r = utsim_troca::Resposta::nova(
+        &ped,
+        utsim_troca::Estado::Concluido,
+        utsim_troca::Origem {
+            app: "qualidade".into(),
+            versao: "0".into(),
+            quem: "Ana".into(),
+            quando: "2026-11-16".into(),
+        },
+    );
+    r.resultado = Some(utsim_troca::Resultado {
+        ferramenta: "capacidade".into(),
+        formato: 1,
+        dados: serde_json::json!({ "aplicacoes": [{
+            "titulo": format!("Capacidade de {}", c.nome),
+            "ferramenta": "capacidade",
+            "indicadores": [
+                { "nome": "Cp", "valor": "1,50", "nota": "" },
+                { "nome": "Cpk", "valor": "0,87", "nota": "" }
+            ]
+        }]}),
+    });
+    r.gravar(ped.resposta.as_ref().unwrap()).unwrap();
+    app.ler_outros(None);
+    assert!(app.aguardando.is_empty());
+    let c2 = app
+        .projeto
+        .as_ref()
+        .unwrap()
+        .caracteristicas
+        .iter()
+        .find(|x| x.id == c.id)
+        .unwrap();
+    let e = c2.ultimo_estudo().unwrap();
+    assert_eq!(e.cpk, Some(0.87));
+    assert_eq!(e.no.as_deref(), Some("Solda"));
+    // Os arquivos da troca foram lidos e saem.
+    assert!(!ped.resposta.as_ref().unwrap().exists());
+    // O estudo fica no projeto (no diário) e não deixa o modelo para trás.
+    app.gravar_se_mudou();
+    let lido = utsim_produto_core::diario::Compartilhado::abrir(&pasta)
+        .unwrap()
+        .1;
+    assert_eq!(
+        lido.caracteristicas,
+        app.projeto.as_ref().unwrap().caracteristicas
+    );
+}

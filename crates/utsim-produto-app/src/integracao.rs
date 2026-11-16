@@ -189,14 +189,69 @@ pub fn argumentos_qualidade(padrao: &[String], modelo: &Path, no: &str) -> Vec<S
     a
 }
 
-/// Abre o UTSim Qualidade no processador `no` do modelo. Não espera.
-pub fn abrir_na_qualidade(modelo: &Path, no: &str) -> Result<(), String> {
+/// O pedido à Qualidade para estudar a capacidade de uma característica no nó: `editar_no`
+/// com a ferramenta `capacidade`, o modelo e o nó no contexto, a característica em
+/// `entrada.colunas` com o LIE e o LSE, e a pasta do projeto, para achar o pedido de novo
+/// depois de fechar e abrir o app. A resposta (gravada pela Qualidade ao fechar) traz o
+/// estudo com o Cp e o Cpk ([`utsim_produto_core::roteiros::estudos_da_resposta`]).
+pub fn pedido_capacidade(
+    modelo: &Path,
+    no: &str,
+    c: &utsim_produto_core::Caracteristica,
+    projeto: &Path,
+) -> utsim_troca::Pedido {
+    let mut p = utsim_troca::Pedido::novo(
+        concat!("produto ", env!("CARGO_PKG_VERSION")),
+        utsim_troca::acao::EDITAR_NO,
+    );
+    p.ferramenta = Some(FERRAMENTA_CAPACIDADE.into());
+    p.contexto.modelo = Some(modelo.to_path_buf());
+    p.contexto.no = Some(no.to_string());
+    p.contexto.projeto = Some(projeto.to_path_buf());
+    p.entrada.colunas = vec![c.nome.clone()];
+    p.entrada.lie = c.lie;
+    p.entrada.lse = c.lse;
+    p
+}
+
+/// A ferramenta pedida à Qualidade (a chave de `utsim_estudo`).
+pub const FERRAMENTA_CAPACIDADE: &str = "capacidade";
+
+/// Grava o pedido na pasta de troca e abre o UTSim Qualidade com ele. Não espera.
+pub fn pedir_a_qualidade(p: &mut utsim_troca::Pedido, troca: &Path) -> Result<(), String> {
     let (exe, padrao, dir) =
         localizar_qualidade().ok_or_else(|| crate::texto::tx("int-sem_qualidade").to_string())?;
+    let caminho = p.gravar(troca).map_err(|e| e.to_string())?;
+    let mut args = padrao;
+    args.extend(utsim_troca::Pedido::argumentos(&caminho));
     std::process::Command::new(&exe)
-        .args(argumentos_qualidade(&padrao, modelo, no))
+        .args(args)
         .current_dir(dir)
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", exe.display()))
+}
+
+/// Os pedidos de capacidade deste projeto que ainda esperam resposta na pasta de troca
+/// (feitos antes de fechar o app), com o caminho de cada pedido.
+pub fn pedidos_pendentes(troca: &Path, projeto: &Path) -> Vec<(PathBuf, utsim_troca::Pedido)> {
+    let mesmo = |a: &Path| {
+        std::fs::canonicalize(a).ok() == std::fs::canonicalize(projeto).ok() || a == projeto
+    };
+    let Ok(dir) = std::fs::read_dir(troca) else {
+        return Vec::new();
+    };
+    dir.flatten()
+        .map(|e| e.path())
+        .filter(|c| {
+            c.file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with(utsim_troca::SUFIXO_PEDIDO))
+        })
+        .filter_map(|c| utsim_troca::Pedido::ler(&c).ok().map(|p| (c, p)))
+        .filter(|(_, p)| {
+            p.de.starts_with("produto ")
+                && p.ferramenta.as_deref() == Some(FERRAMENTA_CAPACIDADE)
+                && p.contexto.projeto.as_deref().is_some_and(mesmo)
+        })
+        .collect()
 }

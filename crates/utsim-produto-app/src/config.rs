@@ -37,7 +37,24 @@ pub fn hoje() -> String {
     let dias = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() / 86_400) as i64;
-    // Dias desde 1970-01-01 para a data civil (algoritmo de Howard Hinnant).
+    data(dias)
+}
+
+/// Um instante (milissegundos desde 1970, UTC) como `AAAA-MM-DD HH:MM UTC`.
+pub fn data_hora_utc(ms: i64) -> String {
+    let s = ms.div_euclid(1000);
+    let dias = s.div_euclid(86_400);
+    let resto = s.rem_euclid(86_400);
+    format!(
+        "{} {:02}:{:02} UTC",
+        data(dias),
+        resto / 3600,
+        (resto % 3600) / 60
+    )
+}
+
+/// Dias desde 1970-01-01 para a data civil (algoritmo de Howard Hinnant).
+fn data(dias: i64) -> String {
     let z = dias + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

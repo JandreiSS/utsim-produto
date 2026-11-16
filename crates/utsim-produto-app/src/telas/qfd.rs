@@ -34,12 +34,20 @@ enum Avaliando {
     Meta,
 }
 
+/// O cabeçalho que está sendo arrastado para mudar a ordem.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Arrasto {
+    Linha(usize),
+    Coluna(usize),
+}
+
 pub struct Estado {
     sel: Option<Sel>,
     avaliando: Avaliando,
     novo_concorrente: String,
     /// O conflito do telhado sob o ponteiro (acende as duas colunas).
     foco_conflito: Option<(usize, usize)>,
+    arrasto: Option<Arrasto>,
 }
 
 impl Default for Estado {
@@ -49,6 +57,7 @@ impl Default for Estado {
             avaliando: Avaliando::Concorrente(0),
             novo_concorrente: String::new(),
             foco_conflito: None,
+            arrasto: None,
         }
     }
 }
@@ -493,7 +502,7 @@ impl Estado {
                 q.tecnicas[t].sentido = q.tecnicas[t].sentido.proximo();
             }
             let rn = Rect::from_min_max(pos2(col.left(), y_nome), col.max);
-            let resp = ui.interact(rn, ui.id().with(("tec", t)), Sense::click());
+            let resp = ui.interact(rn, ui.id().with(("tec", t)), Sense::click_and_drag());
             let tec = &q.tecnicas[t];
             let nome = if tec.nome.trim().is_empty() {
                 tx("qfd-sem_nome").to_string()
@@ -515,6 +524,7 @@ impl Estado {
             if resp.clicked() {
                 self.sel = Some(Sel::Tecnica(t));
             }
+            self.arrastar(ui, &resp, Arrasto::Coluna(t));
             p.line_segment(
                 [pos2(col.left(), y_sent), pos2(col.left(), y_fim_mat)],
                 linha,
@@ -579,7 +589,7 @@ impl Estado {
             p.line_segment([pos2(area.left(), y), pos2(xb + w_av, y)], linha);
             // O texto.
             let rt = Rect::from_min_size(pos2(area.left(), y), vec2(W_NEC, R));
-            let resp = ui.interact(rt, ui.id().with(("nec", n)), Sense::click());
+            let resp = ui.interact(rt, ui.id().with(("nec", n)), Sense::click_and_drag());
             let nec = &q.necessidades[n];
             let txt = if nec.texto.trim().is_empty() {
                 tx("qfd-sem_nome").to_string()
@@ -615,6 +625,7 @@ impl Estado {
             if resp.clicked() {
                 self.sel = Some(Sel::Necessidade(n));
             }
+            self.arrastar(ui, &resp, Arrasto::Linha(n));
             // O peso: clique soma, botão direito subtrai.
             let rp = Rect::from_min_size(pos2(area.left() + W_NEC, y), vec2(W_PESO, R));
             let resp = ui.interact(rp, ui.id().with(("peso", n)), Sense::click());
@@ -863,6 +874,57 @@ impl Estado {
             linha,
             StrokeKind::Inside,
         );
+
+        // Arrastando um cabeçalho: a linha de inserção e, ao soltar, a ordem nova.
+        if let (Some(a), Some(pos)) = (self.arrasto, ui.ctx().pointer_interact_pos()) {
+            let grossa = Stroke::new(3.0, COR_APP);
+            let (de, vao) = match a {
+                Arrasto::Coluna(de) => {
+                    let g = (((pos.x - x0) / C).round().max(0.0) as usize).min(t_n);
+                    let x = x0 + g as f32 * C;
+                    p.line_segment([pos2(x, y_sent), pos2(x, y_fim_mat)], grossa);
+                    (de, g)
+                }
+                Arrasto::Linha(de) => {
+                    let g = (((pos.y - y_mat) / R).round().max(0.0) as usize).min(n_n);
+                    let y = y_mat + g as f32 * R;
+                    p.line_segment([pos2(area.left(), y), pos2(xb + w_av, y)], grossa);
+                    (de, g)
+                }
+            };
+            let para = if vao > de { vao - 1 } else { vao };
+            if ui.input(|i| i.pointer.any_released()) {
+                self.arrasto = None;
+                match a {
+                    Arrasto::Coluna(_) => {
+                        q.mover_tecnica(de, para);
+                        if let Some(Sel::Tecnica(s)) = self.sel {
+                            self.sel = Some(Sel::Tecnica(nova_posicao(s, de, para)));
+                        }
+                    }
+                    Arrasto::Linha(_) => {
+                        q.mover_necessidade(de, para);
+                        if let Some(Sel::Necessidade(s)) = self.sel {
+                            self.sel = Some(Sel::Necessidade(nova_posicao(s, de, para)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Começa o arrasto de um cabeçalho (o fim e a linha de inserção ficam em [`Self::casa`]).
+    fn arrastar(&mut self, ui: &Ui, resp: &egui::Response, a: Arrasto) {
+        if resp.drag_started() {
+            self.arrasto = Some(a);
+        }
+        if resp.dragged() || resp.hovered() && self.arrasto.is_none() {
+            ui.ctx().set_cursor_icon(if resp.dragged() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::PointingHand
+            });
+        }
     }
 
     /// O quadro de edição do que foi escolhido na casa.
@@ -951,6 +1013,19 @@ impl Estado {
                 self.avaliando = Avaliando::Concorrente(0);
             }
         });
+    }
+}
+
+/// Onde fica, depois de mover `de` para `para`, quem estava em `s`.
+fn nova_posicao(s: usize, de: usize, para: usize) -> usize {
+    if s == de {
+        para
+    } else if de < s && s <= para {
+        s - 1
+    } else if para <= s && s < de {
+        s + 1
+    } else {
+        s
     }
 }
 

@@ -231,7 +231,7 @@ qfd-correlacao_entre = { $a } × { $b } : cliquez pour changer (++, +, −, −�
 qfd-sentido_ajuda = Sens d'amélioration : cliquez pour changer (augmenter, sur la cible, diminuer).
 qfd-sem_nome = (sans nom)
 qfd-solta = Aucun besoin lié à cette caractéristique.
-qfd-clique_editar = Cliquez pour modifier.
+qfd-clique_editar = Cliquez pour modifier ; faites glisser pour changer l’ordre.
 qfd-avaliacao = Évaluation concurrentielle
 qfd-peso_ajuda = Poids de 1 à 5 : le clic ajoute, le clic droit retire.
 qfd-necessidade = Besoin du client
@@ -541,7 +541,82 @@ int-no_aberto = Ouvert depuis le nœud { $no } du simulateur : la gamme de l’a
 int-no_sem_roteiro = Aucune gamme de ce projet ne passe par la ressource { $no }.
 int-sem_qualidade = UTSim Qualidade n’est pas installé sur cet ordinateur : installez-le depuis le launcher UTSim.
 int-qualidade = Qualité
-int-qualidade_ajuda = Ouvre UTSim Qualidade sur le nœud de cette opération, dans le dernier modèle généré ou mis à jour.
+int-qualidade_ajuda = Ouvre UTSim Qualidade sur le nœud de cette opération, dans le dernier modèle généré ou mis à jour. À sa fermeture, l’étude de capabilité revient avec le Cpk.
 int-qualidade_sem_operacao = Choisissez d’abord l’opération où la caractéristique est mesurée.
 int-qualidade_sem_modelo = Générez ou mettez à jour d’abord le modèle dans l’écran Pour la simulation.
 int-qualidade_aberta = UTSim Qualidade ouvert sur le nœud { $no }.
+
+## diário, assinaturas e modelo ligado
+
+app-grupo_equipe = Équipe
+app-diario = Journal
+dia-chegou = Des modifications d’autres personnes sont arrivées.
+dia-titulo = Journal
+dia-explicacao = Plusieurs personnes peuvent modifier ce projet en même temps, chacune sur son ordinateur, avec le dossier sur Google Drive. Chaque enregistrement devient un nouveau fichier, signé avec la clé de qui l’a fait ; l’application réunit les enregistrements de tous toutes les quelques secondes. Modifications du même champ : la plus récente l’emporte.
+dia-confere = Tout est conforme
+dia-resumo = { $lotes } enregistrements de { $pessoas } personnes, tous signés par leur auteur. { $selos } signatures de jalon.
+dia-problemas = Quelque chose n’est pas conforme
+dia-selos_ruins = { $n ->
+    [one] Une signature de jalon n’est pas conforme (le fichier a été modifié).
+   *[other] { $n } signatures de jalon ne sont pas conformes (les fichiers ont été modifiés).
+}
+dia-problemas_ajuda = Un enregistrement non conforme reste hors du projet. Cela révèle une modification faite hors de l’application sans l’empêcher, et ce n’est pas une signature ayant valeur légale.
+dia-pendentes = { $n ->
+    [one] Un fichier arrive encore par la synchronisation.
+   *[other] { $n } fichiers arrivent encore par la synchronisation.
+}
+dia-pessoas = Personnes
+dia-ninguem = Personne n’a encore enregistré.
+dia-voce = vous
+dia-n_lotes = { $n ->
+    [one] 1 enregistrement
+   *[other] { $n } enregistrements
+}
+dia-ultima = dernier le { $quando }
+dia-n_selos = { $n ->
+    [one] 1 signature de jalon
+   *[other] { $n } signatures de jalon
+}
+dia-sua_chave = Votre clé sur cet ordinateur commence par { $chave }. Elle reste dans votre profil, jamais dans le dossier du projet.
+dia-linha = Enregistrements
+dia-sem_lotes = Aucun enregistrement pour l’instant : la première modification en crée un.
+dia-n_ops = { $n ->
+    [one] 1 modification
+   *[other] { $n } modifications
+}
+dia-mais_antigos = et { $n } enregistrements plus anciens.
+dia-area_revisao = Révision
+dia-area_projeto = Projet
+dia-prob_hash = Un enregistrement de { $pessoa } a été modifié après coup et reste hors du projet.
+dia-prob_assinatura = Un enregistrement de { $pessoa } a une signature non conforme et reste hors du projet.
+dia-prob_autor = Un enregistrement au nom de { $pessoa } a été signé par une autre clé et reste hors du projet.
+dia-prob_corpo = Un fichier du dossier de { $pessoa } n’est pas un enregistrement de l’application et reste hors du projet.
+dia-prob_falta = Il manque des enregistrements de { $pessoa } après le numéro { $n } (le dossier se synchronise encore ?).
+dia-prob_ordem = L’enregistrement { $n } de { $pessoa } ne pointe pas vers le précédent.
+dia-prob_bifurcacao = { $pessoa } a deux enregistrements { $n } différents (une sauvegarde restaurée ?).
+fas-assinar = Signer
+fas-assinar_ajuda = Scelle votre approbation avec la clé de cet ordinateur. Si la phase change ensuite, la signature le signale.
+fas-assinada_ok = Signature enregistrée.
+fas-assinada = signée
+fas-assinada_mudou = modifiée depuis
+fas-assinatura_invalida = non conforme
+fas-assinada_ajuda = Signée par { $quem }, clé { $chave }.
+sim-ligado = Modèle lié : { $arquivo }
+sim-ligado_em_dia = Modèle lié et à jour : { $arquivo }
+sim-ligado_pilula = lié
+sim-para_tras_pilula = en retard
+sim-para_tras = Le modèle { $arquivo } est en retard : la structure, les gammes ou les caractéristiques ont changé après son enregistrement.
+sim-atualizar_ligado = Mettre à jour le modèle lié
+sim-atualizar_ligado_ajuda = Écrit les temps, les capacités, les réglages et les caractéristiques dans le modèle, sans toucher à l’implantation.
+sim-ligado_sumiu = Le fichier du modèle n’est plus là. Générez-en un nouveau ci-dessous.
+
+## capacidade que volta da Qualidade
+
+car-cpk = Cpk
+car-cpk_aguardando = en attente…
+car-cpk_aguardando_ajuda = UTSim Qualidade est ouvert sur le nœud de cette caractéristique. Faites-y l’étude de capabilité et fermez l’application : le Cpk revient ici.
+car-cpk_ajuda = Pas encore d’étude de capabilité. Le bouton Qualité ouvre UTSim Qualidade sur le nœud ; à sa fermeture, le Cp et le Cpk reviennent ici.
+car-cpk_historico = Études de capabilité (la plus récente d’abord) :
+car-cpk_chegou = La capabilité de { $nome } est revenue de Qualidade : Cpk { $cpk }.
+car-cpk_sem_estudo = Qualidade a été fermé sans étude de capabilité de { $nome }.
+car-cpk_erro = Qualidade n’a pas fait l’étude de { $nome } : { $erro }

@@ -23,12 +23,15 @@ Drive:
 
 ```
 <Projeto>/
-  produto.json          o estado atual (um só gravador por vez)
-  revisoes/r0001.json   cada "Gravar revisão" deixa uma cópia que nunca muda
+  produto.json                   a base: o estado quando o diário começou (formato 2)
+  diario/<chave16>/000001.json   cada gravação de uma pessoa, assinada (D6)
+  assinaturas/<fase>-<chave16>-<ms>.json   aprovações e decisões de portão seladas (P6)
+  revisoes/r0001.json            cada "Gravar revisão" deixa uma cópia que nunca muda
 ```
 
-`produto.json` é gravado com `utsim_pasta::write_replace` e as revisões com `write_new`
-(as mesmas primitivas da Qualidade, da Segurança e do Seis Sigma, decisão G6).
+Todos os arquivos são novos (`utsim_pasta::write_new`): ninguém reescreve o arquivo de
+outra pessoa (decisão G6). Só a conversão de um projeto do formato 1 reescreve
+`produto.json`, uma vez.
 
 ## O domínio (`utsim-produto-core`)
 
@@ -75,8 +78,8 @@ do núcleo (`crates/utsim-model`) é tocado nesta etapa.
 | D2 | Casa da qualidade desenhada, fases em setas com APQP, arrastar e soltar, estados vazios, exemplo, atalhos e linha da simulação com carga (feito); aprovação com assinatura (P6), relatório HTML/PDF do portão, mensagens de erro e avisos da exportação nas cinco línguas (hoje só em português), montagem com `Combiner` no modelo gerado | a fazer |
 | D3 | Atualizar modelo existente pela tela, comparar revisões, importar BOM e roteiro de CSV/Excel | a fazer |
 | D4 | Integração: `--utsim-abrir=<modelo.ron> --utsim-no=<nó>` e `--utsim-pedido` (ações `abrir_modelo`, `editar_no`, `editar_produto`) abrem o projeto pelo `product` do modelo, no roteiro do item; resposta ao fechar; característica → UTSim Qualidade no processador da operação | feito (a Qualidade devolver Cpk fica para depois) |
-| D5 | Ligação viva com o modelo (o `.ron` lembra de qual projeto e revisão veio) | depende da decisão P4 |
-| D6 | Trabalho em equipe na pasta do Drive (diário de operações, como o Seis Sigma) | depende da decisão P5 |
+| D5 | Ligação viva com o modelo: o `.ron` lembra de qual projeto e revisão veio (`product`), e a tela Para a simulação avisa quando o modelo ligado ficou para trás (resumo dos itens, variantes, operações e características) e atualiza ali mesmo | feito |
+| D6 | Trabalho em equipe na pasta do Drive: diário de operações por pessoa (`utsim_produto_core::diario`), assinado e encadeado com `utsim-diario`, ids sorteados, códigos repetidos renumerados, tela Diário; assinaturas dos portões (P6, `assinaturas`); Cp e Cpk de volta da Qualidade pela resposta do pedido; reordenar a casa da qualidade arrastando | feito (instantâneos para abrir mais rápido um diário muito grande ficam para depois) |
 
 ## Decisões do dono (13/11/2026)
 

@@ -228,7 +228,7 @@ qfd-correlacao_entre = { $a } × { $b }: clique para trocar (++, +, −, −−,
 qfd-sentido_ajuda = Sentido de melhoria: clique para trocar (aumentar, no alvo, diminuir).
 qfd-sem_nome = (sem nome)
 qfd-solta = Nenhuma necessidade ligada a esta característica.
-qfd-clique_editar = Clique para editar.
+qfd-clique_editar = Clique para editar; arraste para mudar a ordem.
 qfd-avaliacao = Avaliação competitiva
 qfd-peso_ajuda = Peso de 1 a 5: clique soma, botão direito subtrai.
 qfd-necessidade = Necessidade do cliente
@@ -538,7 +538,82 @@ int-no_aberto = Aberto pelo nó { $no } do simulador: o roteiro do item que pass
 int-no_sem_roteiro = Nenhum roteiro deste projeto passa pelo recurso { $no }.
 int-sem_qualidade = O UTSim Qualidade não está instalado neste computador: instale pelo launcher do UTSim.
 int-qualidade = Qualidade
-int-qualidade_ajuda = Abre o UTSim Qualidade no nó desta operação, no último modelo gerado ou atualizado.
+int-qualidade_ajuda = Abre o UTSim Qualidade no nó desta operação, no último modelo gerado ou atualizado. Ao fechar, o estudo de capacidade volta com o Cpk.
 int-qualidade_sem_operacao = Escolha antes a operação onde a característica é medida.
 int-qualidade_sem_modelo = Gere ou atualize antes o modelo na tela Para a simulação.
 int-qualidade_aberta = UTSim Qualidade aberto no nó { $no }.
+
+## diário, assinaturas e modelo ligado
+
+app-grupo_equipe = Equipe
+app-diario = Diário
+dia-chegou = Chegaram mudanças de outras pessoas.
+dia-titulo = Diário
+dia-explicacao = Várias pessoas podem editar este projeto ao mesmo tempo, cada uma no seu computador, com a pasta no Google Drive. Cada gravação vira um arquivo novo, assinado com a chave de quem gravou; o app junta as gravações de todos a cada poucos segundos. Mudanças no mesmo campo: vale a mais recente.
+dia-confere = Tudo confere
+dia-resumo = { $lotes } gravações de { $pessoas } pessoas, todas com a assinatura de quem gravou. { $selos } assinaturas de portão.
+dia-problemas = Algo não confere
+dia-selos_ruins = { $n ->
+    [one] Uma assinatura de portão não confere (o arquivo foi mexido).
+   *[other] { $n } assinaturas de portão não conferem (os arquivos foram mexidos).
+}
+dia-problemas_ajuda = Uma gravação que não confere fica de fora do projeto. Isto revela uma alteração feita fora do app, mas não a impede, e não é assinatura com valor legal.
+dia-pendentes = { $n ->
+    [one] Um arquivo ainda está chegando pela sincronização.
+   *[other] { $n } arquivos ainda estão chegando pela sincronização.
+}
+dia-pessoas = Pessoas
+dia-ninguem = Ninguém gravou ainda.
+dia-voce = você
+dia-n_lotes = { $n ->
+    [one] 1 gravação
+   *[other] { $n } gravações
+}
+dia-ultima = última em { $quando }
+dia-n_selos = { $n ->
+    [one] 1 assinatura de portão
+   *[other] { $n } assinaturas de portão
+}
+dia-sua_chave = A sua chave neste computador começa com { $chave }. Ela fica no seu perfil, nunca na pasta do projeto.
+dia-linha = Gravações
+dia-sem_lotes = Nenhuma gravação ainda: a primeira mudança cria uma.
+dia-n_ops = { $n ->
+    [one] 1 mudança
+   *[other] { $n } mudanças
+}
+dia-mais_antigos = e mais { $n } gravações antigas.
+dia-area_revisao = Revisão
+dia-area_projeto = Projeto
+dia-prob_hash = Uma gravação de { $pessoa } foi mexida depois de gravada e ficou de fora.
+dia-prob_assinatura = Uma gravação de { $pessoa } tem uma assinatura que não confere e ficou de fora.
+dia-prob_autor = Uma gravação em nome de { $pessoa } foi assinada por outra chave e ficou de fora.
+dia-prob_corpo = Um arquivo na pasta de { $pessoa } não é uma gravação do app e ficou de fora.
+dia-prob_falta = Faltam gravações de { $pessoa } depois da { $n } (a pasta ainda está sincronizando?).
+dia-prob_ordem = A gravação { $n } de { $pessoa } não aponta para a anterior.
+dia-prob_bifurcacao = { $pessoa } tem duas gravações { $n } diferentes (uma cópia de segurança restaurada?).
+fas-assinar = Assinar
+fas-assinar_ajuda = Sela a sua aprovação com a chave deste computador. Se a fase mudar depois, a assinatura avisa.
+fas-assinada_ok = Assinatura gravada.
+fas-assinada = assinada
+fas-assinada_mudou = mudou depois
+fas-assinatura_invalida = não confere
+fas-assinada_ajuda = Assinada por { $quem }, chave { $chave }.
+sim-ligado = Modelo ligado: { $arquivo }
+sim-ligado_em_dia = Modelo ligado e em dia: { $arquivo }
+sim-ligado_pilula = ligado
+sim-para_tras_pilula = para trás
+sim-para_tras = O modelo { $arquivo } ficou para trás: a estrutura, os roteiros ou as características mudaram depois que ele foi gravado.
+sim-atualizar_ligado = Atualizar o modelo ligado
+sim-atualizar_ligado_ajuda = Grava os tempos, as capacidades, os setups e as características no modelo, sem mexer no leiaute.
+sim-ligado_sumiu = O arquivo do modelo não está mais lá. Gere um novo abaixo.
+
+## capacidade que volta da Qualidade
+
+car-cpk = Cpk
+car-cpk_aguardando = aguardando…
+car-cpk_aguardando_ajuda = O UTSim Qualidade está aberto no nó desta característica. Faça o estudo de capacidade lá e feche o app: o Cpk volta para cá.
+car-cpk_ajuda = Ainda sem estudo de capacidade. O botão Qualidade abre o UTSim Qualidade no nó; ao fechar, o Cp e o Cpk voltam para cá.
+car-cpk_historico = Estudos de capacidade (o mais novo primeiro):
+car-cpk_chegou = A capacidade de { $nome } voltou da Qualidade: Cpk { $cpk }.
+car-cpk_sem_estudo = A Qualidade fechou sem um estudo de capacidade de { $nome }.
+car-cpk_erro = A Qualidade não fez o estudo de { $nome }: { $erro }

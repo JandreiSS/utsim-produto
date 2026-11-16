@@ -45,6 +45,14 @@ pub fn arquivo_revisao(pasta: &Path, n: u32) -> PathBuf {
 /// Grava uma revisão nova (a seguinte à maior que já existe) e o estado atual com ela.
 /// Devolve o número.
 pub fn gravar_revisao(pasta: &Path, projeto: &mut Projeto) -> Result<u32, Erro> {
+    let n = escrever_revisao(pasta, projeto)?;
+    gravar(pasta, projeto)?;
+    Ok(n)
+}
+
+/// Só a cópia da revisão (o número novo fica em `projeto.revisao`); quem chama grava o
+/// estado (com o diário, como uma gravação qualquer).
+pub fn escrever_revisao(pasta: &Path, projeto: &mut Projeto) -> Result<u32, Erro> {
     let maior = revisoes(pasta)
         .last()
         .copied()
@@ -59,7 +67,6 @@ pub fn gravar_revisao(pasta: &Path, projeto: &mut Projeto) -> Result<u32, Erro> 
         projeto.revisao = anterior;
         return Err(e.into());
     }
-    gravar(pasta, projeto)?;
     Ok(n)
 }
 

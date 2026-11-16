@@ -31,7 +31,7 @@ fn filtro_ron() -> Filtro {
 impl Estado {
     pub fn ui(&mut self, ui: &mut Ui, p: &mut Projeto, pasta: Option<&Path>) -> Msg {
         titulo(ui, tx("sim-titulo"), tx("sim-explicacao"));
-        let mut msg = None;
+        let mut msg = self.ligado(ui, p, pasta);
         match p.linha() {
             Err(e) => {
                 ui.colored_label(Color32::from_rgb(250, 204, 89), e.to_string());
@@ -134,6 +134,7 @@ impl Estado {
                 Ok(avisos) => {
                     self.avisos = avisos;
                     p.modelo = Some(absoluto(&destino));
+                    p.modelo_resumo = Some(p.resumo_simulacao());
                     Ok(fx(
                         "sim-gerado",
                         &[("arquivo", sx(destino.display().to_string()))],
@@ -165,6 +166,7 @@ impl Estado {
                 Ok(avisos) => {
                     self.avisos = avisos;
                     p.modelo = Some(absoluto(&alvo));
+                    p.modelo_resumo = Some(p.resumo_simulacao());
                     Ok(fx(
                         "sim-atualizado",
                         &[("arquivo", sx(alvo.display().to_string()))],
@@ -396,6 +398,62 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
 }
 
 /// O caminho absoluto (para abrir o modelo de outro app, em outra pasta de trabalho).
+impl Estado {
+    /// O modelo ligado (o último gerado ou atualizado): em dia, ou para trás com o botão de
+    /// atualizar ali mesmo (D5, ligação viva).
+    fn ligado(&mut self, ui: &mut Ui, p: &mut Projeto, pasta: Option<&Path>) -> Msg {
+        let modelo = PathBuf::from(p.modelo.clone()?);
+        let caminho = modelo.display().to_string();
+        let nome = modelo
+            .file_name()
+            .map_or_else(|| caminho.clone(), |n| n.to_string_lossy().into_owned());
+        if !p.modelo_desatualizado() {
+            let chave = if p.modelo_resumo.is_some() {
+                "sim-ligado_em_dia"
+            } else {
+                "sim-ligado"
+            };
+            ui.horizontal_wrapped(|ui| {
+                crate::visual::pilula(ui, tx("sim-ligado_pilula"), crate::visual::VERDE);
+                ui.label(RichText::new(fx(chave, &[("arquivo", sx(nome))])).weak())
+                    .on_hover_text(&caminho);
+            });
+            ui.add_space(6.0);
+            return None;
+        }
+        let mut msg = None;
+        egui::Frame::group(ui.style())
+            .stroke(egui::Stroke::new(1.5, crate::visual::AMARELO))
+            .show(ui, |ui| {
+                ui.set_max_width(900.0);
+                ui.horizontal_wrapped(|ui| {
+                    crate::visual::pilula(ui, tx("sim-para_tras_pilula"), crate::visual::AMARELO);
+                    ui.label(fx("sim-para_tras", &[("arquivo", sx(nome.clone()))]))
+                        .on_hover_text(&caminho);
+                });
+                let existe = modelo.is_file();
+                let b = ui.add_enabled(existe, egui::Button::new(tx("sim-atualizar_ligado")));
+                let b = if existe {
+                    b.on_hover_text(tx("sim-atualizar_ligado_ajuda"))
+                } else {
+                    b.on_disabled_hover_text(tx("sim-ligado_sumiu"))
+                };
+                if b.clicked() {
+                    msg = Some(match simulacao::atualizar_arquivo(p, &modelo, pasta) {
+                        Ok(avisos) => {
+                            self.avisos = avisos;
+                            p.modelo_resumo = Some(p.resumo_simulacao());
+                            Ok(fx("sim-atualizado", &[("arquivo", sx(nome.clone()))]))
+                        }
+                        Err(e) => Err(e.to_string()),
+                    });
+                }
+            });
+        ui.add_space(6.0);
+        msg
+    }
+}
+
 fn absoluto(p: &Path) -> String {
     std::path::absolute(p)
         .unwrap_or_else(|_| p.to_path_buf())

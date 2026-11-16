@@ -228,7 +228,7 @@ qfd-correlacao_entre = { $a } × { $b }: haga clic para cambiar (++, +, −, −
 qfd-sentido_ajuda = Sentido de mejora: haga clic para cambiar (aumentar, en el objetivo, disminuir).
 qfd-sem_nome = (sin nombre)
 qfd-solta = Ninguna necesidad ligada a esta característica.
-qfd-clique_editar = Haga clic para editar.
+qfd-clique_editar = Haga clic para editar; arrastre para cambiar el orden.
 qfd-avaliacao = Evaluación competitiva
 qfd-peso_ajuda = Peso de 1 a 5: el clic suma, el botón derecho resta.
 qfd-necessidade = Necesidad del cliente
@@ -538,7 +538,82 @@ int-no_aberto = Abierto desde el nodo { $no } del simulador: la ruta del element
 int-no_sem_roteiro = Ninguna ruta de este proyecto pasa por el recurso { $no }.
 int-sem_qualidade = UTSim Qualidade no está instalado en este equipo: instálelo desde el launcher de UTSim.
 int-qualidade = Calidad
-int-qualidade_ajuda = Abre UTSim Qualidade en el nodo de esta operación, en el último modelo generado o actualizado.
+int-qualidade_ajuda = Abre UTSim Qualidade en el nodo de esta operación, en el último modelo generado o actualizado. Al cerrarlo, el estudio de capacidad vuelve con el Cpk.
 int-qualidade_sem_operacao = Elija antes la operación donde se mide la característica.
 int-qualidade_sem_modelo = Genere o actualice antes el modelo en la pantalla Para la simulación.
 int-qualidade_aberta = UTSim Qualidade abierto en el nodo { $no }.
+
+## diário, assinaturas e modelo ligado
+
+app-grupo_equipe = Equipo
+app-diario = Diario
+dia-chegou = Llegaron cambios de otras personas.
+dia-titulo = Diario
+dia-explicacao = Varias personas pueden editar este proyecto al mismo tiempo, cada una en su computadora, con la carpeta en Google Drive. Cada grabación se vuelve un archivo nuevo, firmado con la clave de quien grabó; la aplicación junta las grabaciones de todos cada pocos segundos. Cambios en el mismo campo: vale el más reciente.
+dia-confere = Todo cuadra
+dia-resumo = { $lotes } grabaciones de { $pessoas } personas, todas con la firma de quien grabó. { $selos } firmas de compuerta.
+dia-problemas = Algo no cuadra
+dia-selos_ruins = { $n ->
+    [one] Una firma de compuerta no cuadra (el archivo fue modificado).
+   *[other] { $n } firmas de compuerta no cuadran (los archivos fueron modificados).
+}
+dia-problemas_ajuda = Una grabación que no cuadra queda fuera del proyecto. Esto revela un cambio hecho fuera de la aplicación, pero no lo impide, y no es una firma con validez legal.
+dia-pendentes = { $n ->
+    [one] Un archivo aún está llegando por la sincronización.
+   *[other] { $n } archivos aún están llegando por la sincronización.
+}
+dia-pessoas = Personas
+dia-ninguem = Nadie grabó todavía.
+dia-voce = usted
+dia-n_lotes = { $n ->
+    [one] 1 grabación
+   *[other] { $n } grabaciones
+}
+dia-ultima = última el { $quando }
+dia-n_selos = { $n ->
+    [one] 1 firma de compuerta
+   *[other] { $n } firmas de compuerta
+}
+dia-sua_chave = Su clave en esta computadora empieza con { $chave }. Queda en su perfil, nunca en la carpeta del proyecto.
+dia-linha = Grabaciones
+dia-sem_lotes = Ninguna grabación todavía: el primer cambio crea una.
+dia-n_ops = { $n ->
+    [one] 1 cambio
+   *[other] { $n } cambios
+}
+dia-mais_antigos = y { $n } grabaciones más antiguas.
+dia-area_revisao = Revisión
+dia-area_projeto = Proyecto
+dia-prob_hash = Una grabación de { $pessoa } fue modificada después de grabada y quedó fuera.
+dia-prob_assinatura = Una grabación de { $pessoa } tiene una firma que no cuadra y quedó fuera.
+dia-prob_autor = Una grabación a nombre de { $pessoa } fue firmada por otra clave y quedó fuera.
+dia-prob_corpo = Un archivo en la carpeta de { $pessoa } no es una grabación de la aplicación y quedó fuera.
+dia-prob_falta = Faltan grabaciones de { $pessoa } después de la { $n } (¿la carpeta aún se está sincronizando?).
+dia-prob_ordem = La grabación { $n } de { $pessoa } no apunta a la anterior.
+dia-prob_bifurcacao = { $pessoa } tiene dos grabaciones { $n } diferentes (¿una copia de seguridad restaurada?).
+fas-assinar = Firmar
+fas-assinar_ajuda = Sella su aprobación con la clave de esta computadora. Si la fase cambia después, la firma avisa.
+fas-assinada_ok = Firma grabada.
+fas-assinada = firmada
+fas-assinada_mudou = cambió después
+fas-assinatura_invalida = no cuadra
+fas-assinada_ajuda = Firmada por { $quem }, clave { $chave }.
+sim-ligado = Modelo vinculado: { $arquivo }
+sim-ligado_em_dia = Modelo vinculado y al día: { $arquivo }
+sim-ligado_pilula = vinculado
+sim-para_tras_pilula = atrasado
+sim-para_tras = El modelo { $arquivo } quedó atrasado: la estructura, las rutas o las características cambiaron después de grabarlo.
+sim-atualizar_ligado = Actualizar el modelo vinculado
+sim-atualizar_ligado_ajuda = Graba los tiempos, las capacidades, los setups y las características en el modelo, sin tocar el diseño.
+sim-ligado_sumiu = El archivo del modelo ya no está. Genere uno nuevo abajo.
+
+## capacidade que volta da Qualidade
+
+car-cpk = Cpk
+car-cpk_aguardando = esperando…
+car-cpk_aguardando_ajuda = UTSim Qualidade está abierto en el nodo de esta característica. Haga allí el estudio de capacidad y cierre la aplicación: el Cpk vuelve aquí.
+car-cpk_ajuda = Aún sin estudio de capacidad. El botón Calidad abre UTSim Qualidade en el nodo; al cerrarlo, el Cp y el Cpk vuelven aquí.
+car-cpk_historico = Estudios de capacidad (el más nuevo primero):
+car-cpk_chegou = La capacidad de { $nome } volvió de Qualidade: Cpk { $cpk }.
+car-cpk_sem_estudo = Qualidade se cerró sin un estudio de capacidad de { $nome }.
+car-cpk_erro = Qualidade no hizo el estudio de { $nome }: { $erro }
