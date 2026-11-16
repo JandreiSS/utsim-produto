@@ -133,6 +133,7 @@ impl Estado {
             msg = Some(match simulacao::exportar(p, &self.cfg, &destino, pasta) {
                 Ok(avisos) => {
                     self.avisos = avisos;
+                    p.modelo = Some(absoluto(&destino));
                     Ok(fx(
                         "sim-gerado",
                         &[("arquivo", sx(destino.display().to_string()))],
@@ -163,6 +164,7 @@ impl Estado {
             msg = Some(match simulacao::atualizar_arquivo(p, &alvo, pasta) {
                 Ok(avisos) => {
                     self.avisos = avisos;
+                    p.modelo = Some(absoluto(&alvo));
                     Ok(fx(
                         "sim-atualizado",
                         &[("arquivo", sx(alvo.display().to_string()))],
@@ -391,4 +393,12 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
             );
         });
     ui.label(egui::RichText::new(tx("sim-carga_ajuda")).weak().small());
+}
+
+/// O caminho absoluto (para abrir o modelo de outro app, em outra pasta de trabalho).
+fn absoluto(p: &Path) -> String {
+    std::path::absolute(p)
+        .unwrap_or_else(|_| p.to_path_buf())
+        .display()
+        .to_string()
 }

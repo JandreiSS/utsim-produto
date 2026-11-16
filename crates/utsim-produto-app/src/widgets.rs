@@ -297,36 +297,22 @@ pub fn secao(ui: &mut Ui, titulo: &str) {
     ui.add_space(2.0);
 }
 
-/// Se o texto é uma data `AAAA-MM-DD` (vazio também vale).
-pub fn data_valida(s: &str) -> bool {
-    let s = s.trim();
-    if s.is_empty() {
-        return true;
-    }
-    let b = s.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-        && matches!(s[5..7].parse::<u32>(), Ok(1..=12))
-        && matches!(s[8..10].parse::<u32>(), Ok(1..=31))
+/// Um campo de data (o comum da família, `utsim_ui_tema::campos`): `AAAA-MM-DD`, aceita
+/// `DD/MM/AAAA`, borda vermelha e explicação quando não é data ou vem antes do limite.
+pub fn campo_data(ui: &mut Ui, texto: &mut String) -> egui::Response {
+    campo_data_desde(ui, texto, None)
 }
 
-/// Um campo de data `AAAA-MM-DD` com a borda vermelha quando o texto não é uma data.
-pub fn campo_data(ui: &mut Ui, texto: &mut String) -> egui::Response {
-    let r = ui.add_sized(
-        [110.0, 22.0],
-        egui::TextEdit::singleline(texto).hint_text("AAAA-MM-DD"),
-    );
-    if !data_valida(texto) {
-        ui.painter().rect_stroke(
-            r.rect,
-            egui::CornerRadius::same(3),
-            egui::Stroke::new(1.5, crate::visual::VERMELHO),
-            egui::StrokeKind::Outside,
-        );
-    }
-    r
+/// [`campo_data`] que não aceita data antes de `limite` (o fim de uma fase depois do início).
+pub fn campo_data_desde(ui: &mut Ui, texto: &mut String, limite: Option<&str>) -> egui::Response {
+    use utsim_ui_tema::campos::{CampoData, Data, TextosData};
+    CampoData::new(texto)
+        .nao_antes(limite.and_then(Data::ler))
+        .textos(TextosData {
+            dica: tx("data-dica"),
+            invalida: tx("data-invalida"),
+            antes: tx("data-antes"),
+        })
+        .largura(110.0)
+        .mostrar(ui)
 }

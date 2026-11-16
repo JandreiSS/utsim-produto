@@ -526,3 +526,19 @@ req-sem_spec = No specification yet. State the requirement in numbers: target, l
 req-sem_verif = No verification yet. Say how this requirement will be proven: test, inspection, analysis or demonstration.
 req-spec_descricao_dica = what is measured
 req-spec_vazio_ajuda = Target, LSL and USL: leave empty what does not apply.
+
+## integração e datas
+
+data-dica = YYYY-MM-DD
+data-invalida = Invalid date. Use YYYY-MM-DD (or DD/MM/YYYY).
+data-antes = This date is before {"{"}limite{"}"}.
+est-sec_identificacao = Identification
+est-confirmar_excluir = Delete this item? It also leaves the lists, the variants and the routings.
+int-no_aberto = Opened from simulator node { $no }: the routing of the item that goes through it.
+int-no_sem_roteiro = No routing of this project goes through resource { $no }.
+int-sem_qualidade = UTSim Qualidade is not installed on this computer: install it from the UTSim launcher.
+int-qualidade = Quality
+int-qualidade_ajuda = Opens UTSim Qualidade on this operation’s node, in the last generated or updated model.
+int-qualidade_sem_operacao = First choose the operation where the characteristic is measured.
+int-qualidade_sem_modelo = First generate or update the model on the For the simulation screen.
+int-qualidade_aberta = UTSim Qualidade opened on node { $no }.

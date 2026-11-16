@@ -526,3 +526,19 @@ req-sem_spec = Aún no hay especificaciones. Exprese el requisito en números: o
 req-sem_verif = Aún no hay verificaciones. Indique cómo se demostrará este requisito: ensayo, inspección, análisis o demostración.
 req-spec_descricao_dica = qué se mide
 req-spec_vazio_ajuda = Objetivo, LIE y LSE: deje vacío lo que no aplica.
+
+## integração e datas
+
+data-dica = AAAA-MM-DD
+data-invalida = Fecha no válida. Use AAAA-MM-DD (o DD/MM/AAAA).
+data-antes = Esta fecha es anterior a {"{"}limite{"}"}.
+est-sec_identificacao = Identificación
+est-confirmar_excluir = ¿Eliminar este elemento? También sale de las listas, las variantes y las rutas.
+int-no_aberto = Abierto desde el nodo { $no } del simulador: la ruta del elemento que pasa por él.
+int-no_sem_roteiro = Ninguna ruta de este proyecto pasa por el recurso { $no }.
+int-sem_qualidade = UTSim Qualidade no está instalado en este equipo: instálelo desde el launcher de UTSim.
+int-qualidade = Calidad
+int-qualidade_ajuda = Abre UTSim Qualidade en el nodo de esta operación, en el último modelo generado o actualizado.
+int-qualidade_sem_operacao = Elija antes la operación donde se mide la característica.
+int-qualidade_sem_modelo = Genere o actualice antes el modelo en la pantalla Para la simulación.
+int-qualidade_aberta = UTSim Qualidade abierto en el nodo { $no }.

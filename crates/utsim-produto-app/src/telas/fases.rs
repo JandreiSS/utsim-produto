@@ -6,9 +6,7 @@ use eframe::egui::{
     vec2,
 };
 use utsim_produto_core::Projeto;
-use utsim_produto_core::fases::{
-    Aprovador, Decisao, Entrega, Fase, ItemChecklist, ModeloFases, Pendencia,
-};
+use utsim_produto_core::fases::{Aprovador, Decisao, Entrega, Fase, ItemChecklist, ModeloFases};
 
 use super::Msg;
 use crate::COR_APP;
@@ -116,6 +114,30 @@ impl Estado {
         let atual = m.atual;
         let encerrado = m.encerrado;
         let pend = m.pendencias(i);
+        // Tudo o que o portão pede, feito ou não, para a lista com ✓ e ✗.
+        let itens_portao: Vec<(bool, String)> = {
+            let f = &m.fases[i];
+            let mut v = Vec::new();
+            for e in &f.entregas {
+                v.push((
+                    e.feita,
+                    fx("fas-pend_entrega", &[("nome", sx(e.nome.clone()))]),
+                ));
+            }
+            for c in &f.checklist {
+                v.push((
+                    c.ok,
+                    fx("fas-pend_checklist", &[("nome", sx(c.texto.clone()))]),
+                ));
+            }
+            for a in &f.aprovadores {
+                v.push((
+                    a.aprovou == Some(true),
+                    fx("fas-pend_aprovador", &[("nome", sx(a.nome.clone()))]),
+                ));
+            }
+            v
+        };
         let mut remover = false;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
@@ -127,6 +149,7 @@ impl Estado {
                         &[("n", ((i + 1) as i64).into()), ("nome", sx(f.nome.clone()))],
                     ));
                     egui::Grid::new("fase_campos")
+                        .striped(false)
                         .num_columns(2)
                         .spacing([10.0, 6.0])
                         .show(ui, |ui| {
@@ -143,59 +166,63 @@ impl Estado {
                             widgets::campo_data(ui, &mut f.inicio_previsto);
                             ui.end_row();
                             ui.label(tx("fas-fim"));
-                            widgets::campo_data(ui, &mut f.fim_previsto);
+                            let inicio = f.inicio_previsto.clone();
+                            widgets::campo_data_desde(ui, &mut f.fim_previsto, Some(&inicio));
                             ui.end_row();
                         });
 
                     ui.add_space(8.0);
-                    ui.strong(tx("fas-entregas"));
+                    widgets::secao(ui, tx("fas-entregas"));
                     let mut tirar = None;
-                    egui::Grid::new("entregas").num_columns(5).show(ui, |ui| {
-                        if !f.entregas.is_empty() {
-                            for h in [
-                                "",
-                                "fas-entrega_dica",
-                                "fas-responsavel",
-                                "fas-documento",
-                                "",
-                            ] {
-                                ui.label(
-                                    RichText::new(if h.is_empty() { "" } else { tx(h) })
-                                        .small()
-                                        .weak(),
-                                );
+                    egui::Grid::new("entregas")
+                        .striped(false)
+                        .num_columns(5)
+                        .show(ui, |ui| {
+                            if !f.entregas.is_empty() {
+                                for h in [
+                                    "",
+                                    "fas-entrega_dica",
+                                    "fas-responsavel",
+                                    "fas-documento",
+                                    "",
+                                ] {
+                                    ui.label(
+                                        RichText::new(if h.is_empty() { "" } else { tx(h) })
+                                            .small()
+                                            .weak(),
+                                    );
+                                }
+                                ui.end_row();
                             }
-                            ui.end_row();
-                        }
-                        for (k, e) in f.entregas.iter_mut().enumerate() {
-                            ui.checkbox(&mut e.feita, "");
-                            ui.push_id(("en", k), |ui| {
-                                ui.add_sized(
-                                    [220.0, 22.0],
-                                    egui::TextEdit::singleline(&mut e.nome)
-                                        .hint_text(tx("fas-entrega_dica")),
-                                )
-                            });
-                            ui.push_id(("er", k), |ui| {
-                                ui.add_sized(
-                                    [120.0, 22.0],
-                                    egui::TextEdit::singleline(&mut e.responsavel)
-                                        .hint_text(tx("fas-responsavel")),
-                                )
-                            });
-                            ui.push_id(("ed", k), |ui| {
-                                ui.add_sized(
-                                    [200.0, 22.0],
-                                    egui::TextEdit::singleline(&mut e.documento)
-                                        .hint_text(tx("fas-documento")),
-                                )
-                            });
-                            if ui.small_button("×").clicked() {
-                                tirar = Some(k);
+                            for (k, e) in f.entregas.iter_mut().enumerate() {
+                                ui.checkbox(&mut e.feita, "");
+                                ui.push_id(("en", k), |ui| {
+                                    ui.add_sized(
+                                        [220.0, 22.0],
+                                        egui::TextEdit::singleline(&mut e.nome)
+                                            .hint_text(tx("fas-entrega_dica")),
+                                    )
+                                });
+                                ui.push_id(("er", k), |ui| {
+                                    ui.add_sized(
+                                        [120.0, 22.0],
+                                        egui::TextEdit::singleline(&mut e.responsavel)
+                                            .hint_text(tx("fas-responsavel")),
+                                    )
+                                });
+                                ui.push_id(("ed", k), |ui| {
+                                    ui.add_sized(
+                                        [200.0, 22.0],
+                                        egui::TextEdit::singleline(&mut e.documento)
+                                            .hint_text(tx("fas-documento")),
+                                    )
+                                });
+                                if ui.small_button("×").clicked() {
+                                    tirar = Some(k);
+                                }
+                                ui.end_row();
                             }
-                            ui.end_row();
-                        }
-                    });
+                        });
                     if let Some(k) = tirar {
                         f.entregas.remove(k);
                     }
@@ -204,7 +231,7 @@ impl Estado {
                     }
 
                     ui.add_space(8.0);
-                    ui.strong(tx("fas-checklist"));
+                    widgets::secao(ui, tx("fas-checklist"));
                     let mut tirar = None;
                     for (k, c) in f.checklist.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
@@ -228,7 +255,7 @@ impl Estado {
                     }
 
                     ui.add_space(8.0);
-                    ui.strong(tx("fas-aprovadores"));
+                    widgets::secao(ui, tx("fas-aprovadores"));
                     let mut tirar = None;
                     for (k, a) in f.aprovadores.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
@@ -273,29 +300,24 @@ impl Estado {
                         .show(ui, |ui| {
                             ui.strong(tx("fas-portao"));
                             if pend.is_empty() {
-                                ui.colored_label(
-                                    Color32::from_rgb(115, 217, 128),
-                                    tx("fas-sem_pendencias"),
-                                );
+                                ui.colored_label(VERDE, tx("fas-sem_pendencias"));
                             } else {
                                 ui.label(fx(
                                     "fas-pendencias",
                                     &[("n", (pend.len() as i64).into())],
                                 ));
-                                for pd in &pend {
-                                    let t = match pd {
-                                        Pendencia::Entrega(n) => {
-                                            fx("fas-pend_entrega", &[("nome", sx(n.clone()))])
-                                        }
-                                        Pendencia::Checklist(n) => {
-                                            fx("fas-pend_checklist", &[("nome", sx(n.clone()))])
-                                        }
-                                        Pendencia::Aprovador(n) => {
-                                            fx("fas-pend_aprovador", &[("nome", sx(n.clone()))])
-                                        }
-                                    };
-                                    ui.label(format!("• {t}"));
-                                }
+                            }
+                            for (feito, texto) in &itens_portao {
+                                ui.horizontal(|ui| {
+                                    let (r, _) =
+                                        ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                                    marca(ui.painter(), r.center(), *feito);
+                                    if *feito {
+                                        ui.label(RichText::new(texto).weak());
+                                    } else {
+                                        ui.label(texto);
+                                    }
+                                });
                             }
                             ui.add_space(4.0);
                             ui.add_sized(
@@ -610,5 +632,18 @@ impl Estado {
                 }
             });
         mover
+    }
+}
+
+/// A marca de um item do portão: ✓ verde quando feito, ✗ vermelho fraco quando falta.
+fn marca(p: &egui::Painter, c: egui::Pos2, feito: bool) {
+    if feito {
+        let s = Stroke::new(2.2, VERDE);
+        p.line_segment([c + vec2(-5.0, 0.0), c + vec2(-1.5, 4.0)], s);
+        p.line_segment([c + vec2(-1.5, 4.0), c + vec2(5.0, -4.5)], s);
+    } else {
+        let s = Stroke::new(2.0, Color32::from_rgba_unmultiplied(255, 115, 107, 170));
+        p.line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, 4.0)], s);
+        p.line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], s);
     }
 }

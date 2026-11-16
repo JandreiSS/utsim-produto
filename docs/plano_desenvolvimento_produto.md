@@ -74,7 +74,7 @@ do núcleo (`crates/utsim-model`) é tocado nesta etapa.
 | D1 | MVP de janela: abertura da família, barra lateral, requisitos, rastreabilidade, pedidos de mudança, QFD, fases, estrutura (BOM), variantes, roteiros, características, gerar e atualizar `.ron`; cinco línguas; ícone; script de publicação; manual (`docs/manual/src/produto-app.md`) | feito |
 | D2 | Casa da qualidade desenhada, fases em setas com APQP, arrastar e soltar, estados vazios, exemplo, atalhos e linha da simulação com carga (feito); aprovação com assinatura (P6), relatório HTML/PDF do portão, mensagens de erro e avisos da exportação nas cinco línguas (hoje só em português), montagem com `Combiner` no modelo gerado | a fazer |
 | D3 | Atualizar modelo existente pela tela, comparar revisões, importar BOM e roteiro de CSV/Excel | a fazer |
-| D4 | Integração: `--utsim-abrir=<projeto>`, `--utsim-pedido` (ação `editar_produto`), o nó do simulador abre o roteiro do item; a Qualidade abre as características críticas (plano de controle) e devolve Cpk | a fazer |
+| D4 | Integração: `--utsim-abrir=<modelo.ron> --utsim-no=<nó>` e `--utsim-pedido` (ações `abrir_modelo`, `editar_no`, `editar_produto`) abrem o projeto pelo `product` do modelo, no roteiro do item; resposta ao fechar; característica → UTSim Qualidade no processador da operação | feito (a Qualidade devolver Cpk fica para depois) |
 | D5 | Ligação viva com o modelo (o `.ron` lembra de qual projeto e revisão veio) | depende da decisão P4 |
 | D6 | Trabalho em equipe na pasta do Drive (diário de operações, como o Seis Sigma) | depende da decisão P5 |
 

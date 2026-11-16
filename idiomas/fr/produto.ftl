@@ -529,3 +529,19 @@ req-sem_spec = Aucune spécification pour l’instant. Exprimez l’exigence en 
 req-sem_verif = Aucune vérification pour l’instant. Indiquez comment l’exigence sera prouvée : essai, inspection, analyse ou démonstration.
 req-spec_descricao_dica = ce qui est mesuré
 req-spec_vazio_ajuda = Cible, LSI et LSS : laissez vide ce qui ne s’applique pas.
+
+## integração e datas
+
+data-dica = AAAA-MM-JJ
+data-invalida = Date non valide. Utilisez AAAA-MM-JJ (ou JJ/MM/AAAA).
+data-antes = Cette date est antérieure à {"{"}limite{"}"}.
+est-sec_identificacao = Identification
+est-confirmar_excluir = Supprimer cet article ? Il sort aussi des listes, des variantes et des gammes.
+int-no_aberto = Ouvert depuis le nœud { $no } du simulateur : la gamme de l’article qui y passe.
+int-no_sem_roteiro = Aucune gamme de ce projet ne passe par la ressource { $no }.
+int-sem_qualidade = UTSim Qualidade n’est pas installé sur cet ordinateur : installez-le depuis le launcher UTSim.
+int-qualidade = Qualité
+int-qualidade_ajuda = Ouvre UTSim Qualidade sur le nœud de cette opération, dans le dernier modèle généré ou mis à jour.
+int-qualidade_sem_operacao = Choisissez d’abord l’opération où la caractéristique est mesurée.
+int-qualidade_sem_modelo = Générez ou mettez à jour d’abord le modèle dans l’écran Pour la simulation.
+int-qualidade_aberta = UTSim Qualidade ouvert sur le nœud { $no }.

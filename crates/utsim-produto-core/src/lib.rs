@@ -63,6 +63,10 @@ pub struct Projeto {
     pub caracteristicas: Vec<Caracteristica>,
     #[serde(default)]
     pub qfd: Qfd,
+    /// O último modelo do UTSim gerado ou atualizado a partir deste projeto (caminho
+    /// absoluto), para abrir os nós na Qualidade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modelo: Option<String>,
     /// O próximo [`Id`] livre.
     #[serde(default = "um")]
     pub proximo_id: Id,
@@ -92,6 +96,7 @@ impl Projeto {
             operacoes: Vec::new(),
             caracteristicas: Vec::new(),
             qfd: Qfd::default(),
+            modelo: None,
             proximo_id: 1,
         }
     }
@@ -149,6 +154,19 @@ impl Projeto {
 
     pub fn variante(&self, id: Id) -> Option<&Variante> {
         self.variantes.iter().find(|v| v.id == id)
+    }
+
+    /// O item cujo roteiro passa pelo recurso (o processador de mesmo nome no modelo): o da
+    /// primeira operação com esse recurso.
+    pub fn item_do_recurso(&self, recurso: &str) -> Option<Id> {
+        let r = recurso.trim();
+        let mut ops: Vec<&Operacao> = self
+            .operacoes
+            .iter()
+            .filter(|o| o.recurso.trim() == r)
+            .collect();
+        ops.sort_by_key(|o| (o.sequencia, o.id));
+        ops.first().map(|o| o.item)
     }
 
     /// O nome de um item para mostrar (`código · nome`), ou `#id` se ele sumiu.

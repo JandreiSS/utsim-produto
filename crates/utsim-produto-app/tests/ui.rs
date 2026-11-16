@@ -138,6 +138,7 @@ fn capturas() {
         (Tela::Rastreabilidade, "produto_rastreabilidade"),
         (Tela::Roteiros, "produto_roteiros"),
         (Tela::Variantes, "produto_variantes"),
+        (Tela::Caracteristicas, "produto_caracteristicas"),
     ] {
         app.tela = t;
         let img = cap.imagem(3, |ui| app.draw(ui));

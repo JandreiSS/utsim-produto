@@ -19,6 +19,8 @@ pub struct Estado {
     comp: Option<Id>,
     comp_qtd: f64,
     nova_variante: String,
+    /// O item com a exclusão pedida, à espera da confirmação.
+    confirmar_excluir: Option<Id>,
 }
 
 /// Uma lista de escolha de item.
@@ -119,7 +121,9 @@ impl Estado {
             .collect();
         {
             let it = p.item_mut(id).expect("existe");
+            widgets::secao(ui, tx("est-sec_identificacao"));
             egui::Grid::new("item_campos")
+                .striped(false)
                 .num_columns(2)
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
@@ -156,9 +160,10 @@ impl Estado {
                     ui.end_row();
                 });
             ui.add_space(8.0);
-            ui.strong(tx("est-componentes"));
+            widgets::secao(ui, tx("est-componentes"));
             let mut tirar = None;
             egui::Grid::new("componentes")
+                .striped(false)
                 .striped(true)
                 .num_columns(4)
                 .show(ui, |ui| {
@@ -248,18 +253,34 @@ impl Estado {
             }
         });
         ui.add_space(8.0);
-        if ui
-            .add(egui::Button::new(RichText::new(tx("est-excluir")).weak()).frame(false))
-            .clicked()
-        {
-            excluir = true;
-        }
 
         let explosao = p.explodir(id, None);
         if explosao.len() > 1 {
             crate::widgets::secao(ui, tx("est-explosao"));
             arvore_explosao(ui, p, &explosao);
         }
+        // Excluir fica no fim e pede confirmação.
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            if self.confirmar_excluir == Some(id) {
+                ui.label(RichText::new(tx("est-confirmar_excluir")).color(crate::visual::VERMELHO));
+                if crate::visual::botao_cor(ui, tx("est-excluir"), crate::visual::VERMELHO, true)
+                    .clicked()
+                {
+                    excluir = true;
+                    self.confirmar_excluir = None;
+                }
+                if ui.button(tx("req-cancelar")).clicked() {
+                    self.confirmar_excluir = None;
+                }
+            } else if ui
+                .add(egui::Button::new(RichText::new(tx("est-excluir")).weak()).frame(false))
+                .on_hover_text(tx("req-excluir_ajuda"))
+                .clicked()
+            {
+                self.confirmar_excluir = Some(id);
+            }
+        });
         if excluir {
             p.remover_item(id);
             self.sel = None;

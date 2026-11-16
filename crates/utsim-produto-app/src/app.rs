@@ -56,6 +56,8 @@ pub struct App {
     pub estrutura: telas::estrutura::Estado,
     pub roteiros: telas::roteiros::Estado,
     pub simulacao: telas::simulacao::Estado,
+    /// O pedido de outro app (`--utsim-pedido`), respondido ao fechar, e o que impediu.
+    pub pedido: Option<(utsim_troca::Pedido, Option<String>)>,
 }
 
 /// Quanto esperar depois da última mudança para gravar.
@@ -88,6 +90,7 @@ impl App {
             estrutura: Default::default(),
             roteiros: Default::default(),
             simulacao: Default::default(),
+            pedido: None,
         }
     }
 
@@ -130,6 +133,45 @@ impl App {
                 false
             }
         }
+    }
+
+    /// Atende a linha de comando ([`crate::integracao::Chegada`]): abre o projeto e, vindo
+    /// de um nó do simulador, mostra o roteiro do item que passa por ele.
+    pub fn atender(&mut self, c: &crate::integracao::Chegada) {
+        let mut erro = c.erro.clone();
+        if let Some(p) = &c.pasta {
+            if self.abrir(p) {
+                if let Some(no) = &c.no {
+                    let item = self.projeto.as_ref().and_then(|p| p.item_do_recurso(no));
+                    match item {
+                        Some(i) => {
+                            self.roteiros.item = Some(i);
+                            self.tela = Tela::Roteiros;
+                            self.avisar(fx("int-no_aberto", &[("no", sx(no.clone()))]));
+                        }
+                        None => {
+                            let m = fx("int-no_sem_roteiro", &[("no", sx(no.clone()))]);
+                            self.falhar(&m);
+                            erro.get_or_insert(m);
+                        }
+                    }
+                }
+            } else {
+                erro.get_or_insert_with(|| self.mensagem.clone());
+            }
+        }
+        if let Some(e) = &c.erro {
+            self.falhar(e);
+        }
+        if let Some(p) = &c.pedido {
+            self.pedido = Some((p.clone(), erro));
+        }
+    }
+
+    /// Responde o pedido de outro app (ao fechar).
+    pub fn responder(&mut self) -> Option<Result<(), String>> {
+        let (p, erro) = self.pedido.take()?;
+        crate::integracao::responder(&p, erro.as_deref(), &self.config.autor)
     }
 
     /// Cria um projeto na pasta (com as fases padrão na língua de agora).
@@ -230,7 +272,7 @@ impl App {
                     Tela::Estrutura => msg = self.estrutura.estrutura(ui, proj),
                     Tela::Variantes => self.estrutura.variantes(ui, proj),
                     Tela::Roteiros => self.roteiros.roteiros(ui, proj),
-                    Tela::Caracteristicas => self.roteiros.caracteristicas(ui, proj),
+                    Tela::Caracteristicas => msg = self.roteiros.caracteristicas(ui, proj),
                     Tela::Simulacao => msg = self.simulacao.ui(ui, proj, self.pasta.as_deref()),
                 });
             // Pedidos de ir para outra tela (um requisito da rastreabilidade).
@@ -661,6 +703,9 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.gravar_se_mudou();
+        if let Some(Err(e)) = self.responder() {
+            eprintln!("resposta do pedido: {e}");
+        }
     }
 }
 

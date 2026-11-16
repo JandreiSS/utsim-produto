@@ -411,3 +411,22 @@ fn caminho_relativo_do_projeto() {
     );
     assert_eq!(caminho_relativo(Path::new("/a/P"), Path::new("/a/P")), ".");
 }
+
+#[test]
+fn do_modelo_volta_ao_projeto_e_ao_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let pasta_p = dir.path().join("Bike");
+    let p = bicicleta();
+    pasta::criar(&pasta_p, &p).unwrap();
+    let modelos = dir.path().join("modelos");
+    std::fs::create_dir_all(&modelos).unwrap();
+    let ron = modelos.join("bike.ron");
+    simulacao::exportar(&p, &Config::default(), &ron, Some(&pasta_p)).unwrap();
+    let (achada, rev) = simulacao::projeto_do_modelo(&ron).unwrap().unwrap();
+    assert_eq!(rev, 0);
+    assert!(pasta::e_projeto(&achada), "{}", achada.display());
+    // O nó "Solda" é o roteiro do quadro.
+    let quadro = p.itens[1].id;
+    assert_eq!(p.item_do_recurso("Solda"), Some(quadro));
+    assert_eq!(p.item_do_recurso("Nada"), None);
+}

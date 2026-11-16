@@ -605,3 +605,22 @@ pub fn atualizar_arquivo(
     )?;
     Ok(avisos)
 }
+
+/// A pasta do projeto de produto de onde veio o modelo em `caminho` (o campo `product`),
+/// já resolvida a partir da pasta do modelo, e a revisão. `None`: o modelo não veio de um
+/// projeto.
+pub fn projeto_do_modelo(caminho: &Path) -> Result<Option<(std::path::PathBuf, u32)>, Erro> {
+    let texto = utsim_pasta::read_text(caminho)?;
+    let modelo =
+        Model::parse_in(&texto, caminho.parent()).map_err(|e| Erro::Modelo(e.to_string()))?;
+    let Some(l) = modelo.product else {
+        return Ok(None);
+    };
+    let p = Path::new(&l.project);
+    let pasta = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        caminho.parent().unwrap_or(Path::new(".")).join(p)
+    };
+    Ok(Some((pasta, l.revision)))
+}

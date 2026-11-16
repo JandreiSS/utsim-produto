@@ -164,7 +164,8 @@ impl Estado {
         }
     }
 
-    pub fn caracteristicas(&mut self, ui: &mut Ui, p: &mut Projeto) {
+    pub fn caracteristicas(&mut self, ui: &mut Ui, p: &mut Projeto) -> super::Msg {
+        let mut msg = None;
         titulo(ui, tx("car-titulo"), tx("car-explicacao"));
         if ui.button(tx("car-nova")).clicked() {
             let n = p.caracteristicas.len() + 1;
@@ -179,8 +180,20 @@ impl Estado {
                 tx("car-vazio"),
                 &[],
             );
-            return;
+            return None;
         }
+        // O modelo onde abrir os nós na Qualidade (o último gerado ou atualizado).
+        let modelo = p
+            .modelo
+            .clone()
+            .map(std::path::PathBuf::from)
+            .filter(|m| m.is_file());
+        let recursos: Vec<(Id, String)> = p
+            .operacoes
+            .iter()
+            .map(|o| (o.id, o.recurso.trim().to_string()))
+            .collect();
+        let mut abrir: Option<String> = None;
         let itens: Vec<(Id, String)> = p.itens.iter().map(|i| (i.id, p.nome_item(i.id))).collect();
         let ops: Vec<(Id, String)> = p
             .operacoes
@@ -195,7 +208,7 @@ impl Estado {
         let mut tirar = None;
         egui::Grid::new("caracteristicas")
             .striped(true)
-            .num_columns(10)
+            .num_columns(11)
             .spacing([8.0, 4.0])
             .show(ui, |ui| {
                 for h in [
@@ -208,6 +221,7 @@ impl Estado {
                     "car-item",
                     "car-operacao",
                     "car-desvio",
+                    "",
                     "",
                 ] {
                     ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
@@ -262,6 +276,29 @@ impl Estado {
                             .range(0.0..=f64::MAX),
                     )
                     .on_hover_text(tx("car-desvio_ajuda"));
+                    // Abrir o nó da operação na Qualidade.
+                    let recurso = c
+                        .operacao
+                        .and_then(|o| recursos.iter().find(|(x, _)| *x == o))
+                        .map(|(_, r)| r.clone())
+                        .filter(|r| !r.is_empty());
+                    let pode = recurso.is_some() && modelo.is_some();
+                    let dica = if recurso.is_none() {
+                        tx("int-qualidade_sem_operacao")
+                    } else if modelo.is_none() {
+                        tx("int-qualidade_sem_modelo")
+                    } else {
+                        tx("int-qualidade_ajuda")
+                    };
+                    let r = ui.add_enabled(pode, egui::Button::new(tx("int-qualidade")).small());
+                    let r = if pode {
+                        r.on_hover_text(dica)
+                    } else {
+                        r.on_disabled_hover_text(dica)
+                    };
+                    if r.clicked() {
+                        abrir = recurso;
+                    }
                     if ui.small_button("×").clicked() {
                         tirar = Some(k);
                     }
@@ -270,6 +307,12 @@ impl Estado {
             });
         if let Some(k) = tirar {
             p.caracteristicas.remove(k);
+        }
+        if let (Some(no), Some(m)) = (abrir, &modelo) {
+            msg = Some(
+                crate::integracao::abrir_na_qualidade(m, &no)
+                    .map(|_| fx("int-qualidade_aberta", &[("no", sx(no.clone()))])),
+            );
         }
         for c in &p.caracteristicas {
             for prob in c.problemas() {
@@ -290,5 +333,6 @@ impl Estado {
                 );
             }
         }
+        msg
     }
 }
