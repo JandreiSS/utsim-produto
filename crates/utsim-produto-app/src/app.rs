@@ -171,31 +171,64 @@ impl App {
             let quem = sx(nome.clone());
             match r {
                 Ok(r) if r.estado == utsim_troca::Estado::Concluido => {
+                    // A data do estudo é a da resposta (`AAAA-MM-DD...`).
+                    let data: String = r.origem.quando.chars().take(10).collect();
+                    let data = if data.len() == 10 { data } else { hoje() };
                     let dados = r.resultado.map(|x| x.dados).unwrap_or_default();
-                    let estudos =
-                        utsim_produto_core::roteiros::estudos_da_resposta(&dados, &hoje());
-                    match utsim_produto_core::roteiros::estudo_da_caracteristica(&estudos, &nome) {
-                        Some(mut e) => {
-                            e.no = ped.contexto.no.clone();
-                            let cpk = e.cpk.map_or("—".to_string(), |x| {
-                                utsim_idiomas::marca_decimal(&format!("{x:.2}"))
-                            });
-                            let c = self.projeto.as_mut().and_then(|p| {
-                                let por_id = p.caracteristicas.iter().position(|c| c.id == id);
-                                let pos = por_id.or_else(|| {
-                                    p.caracteristicas.iter().position(|c| c.nome == nome)
-                                })?;
-                                p.caracteristicas.get_mut(pos)
-                            });
-                            if let Some(c) = c {
-                                c.capacidade.push(e);
-                                self.avisar(fx(
+                    let estudos = utsim_produto_core::roteiros::estudos_da_resposta(&dados, &data);
+                    // A lista direta traz todas as características do modelo: cada uma
+                    // vai para a de mesmo nome.
+                    if dados.get("caracteristicas").is_some() {
+                        let feitas = self.projeto.as_mut().map_or_else(Vec::new, |p| {
+                            utsim_produto_core::roteiros::guardar_por_nome(p, &estudos)
+                        });
+                        let minha = feitas.iter().find(|(n, _)| *n == nome).or(feitas.first());
+                        match minha {
+                            Some((n, cpk)) => {
+                                let cpk = cpk.map_or("—".to_string(), |x| {
+                                    utsim_idiomas::marca_decimal(&format!("{x:.2}"))
+                                });
+                                let mut m = fx(
                                     "car-cpk_chegou",
-                                    &[("nome", quem), ("cpk", sx(cpk))],
-                                ));
+                                    &[("nome", sx(n.clone())), ("cpk", sx(cpk))],
+                                );
+                                if feitas.len() > 1 {
+                                    m.push(' ');
+                                    m.push_str(&fx(
+                                        "car-cpk_outras",
+                                        &[("n", ((feitas.len() - 1) as i64).into())],
+                                    ));
+                                }
+                                self.avisar(m);
                             }
+                            None => self.avisar(fx("car-cpk_sem_estudo", &[("nome", quem)])),
                         }
-                        None => self.avisar(fx("car-cpk_sem_estudo", &[("nome", quem)])),
+                    } else {
+                        match utsim_produto_core::roteiros::estudo_da_caracteristica(
+                            &estudos, &nome,
+                        ) {
+                            Some(mut e) => {
+                                e.no = ped.contexto.no.clone();
+                                let cpk = e.cpk.map_or("—".to_string(), |x| {
+                                    utsim_idiomas::marca_decimal(&format!("{x:.2}"))
+                                });
+                                let c = self.projeto.as_mut().and_then(|p| {
+                                    let por_id = p.caracteristicas.iter().position(|c| c.id == id);
+                                    let pos = por_id.or_else(|| {
+                                        p.caracteristicas.iter().position(|c| c.nome == nome)
+                                    })?;
+                                    p.caracteristicas.get_mut(pos)
+                                });
+                                if let Some(c) = c {
+                                    c.capacidade.push(e);
+                                    self.avisar(fx(
+                                        "car-cpk_chegou",
+                                        &[("nome", quem), ("cpk", sx(cpk))],
+                                    ));
+                                }
+                            }
+                            None => self.avisar(fx("car-cpk_sem_estudo", &[("nome", quem)])),
+                        }
                     }
                 }
                 Ok(r) => self.falhar(fx(

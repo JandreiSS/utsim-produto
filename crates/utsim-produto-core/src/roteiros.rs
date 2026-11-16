@@ -236,7 +236,12 @@ pub fn estudos_da_resposta(dados: &serde_json::Value, data: &str) -> Vec<EstudoC
                 .and_then(|t| t.as_str())
                 .unwrap_or_default()
                 .to_string(),
-            no: c.get("no").and_then(|t| t.as_str()).map(str::to_string),
+            // `objeto` é o nó na resposta da Qualidade (`capacidade_simulada`).
+            no: c
+                .get("no")
+                .or_else(|| c.get("objeto"))
+                .and_then(|t| t.as_str())
+                .map(str::to_string),
             n: campo("n").map(|x| x.max(0.0) as u64),
             media: campo("media"),
             desvio: campo("desvio"),
@@ -247,6 +252,27 @@ pub fn estudos_da_resposta(dados: &serde_json::Value, data: &str) -> Vec<EstudoC
         };
         if e.tem_indice() {
             v.push(e);
+        }
+    }
+    v
+}
+
+/// Guarda cada estudo da lista direta (`caracteristicas[]`, que traz todas as
+/// características do modelo) na característica de mesmo nome. Devolve (nome, Cpk) de cada
+/// uma que recebeu um estudo.
+pub fn guardar_por_nome(
+    p: &mut crate::Projeto,
+    estudos: &[EstudoCapacidade],
+) -> Vec<(String, Option<f64>)> {
+    let mut v = Vec::new();
+    for c in &mut p.caracteristicas {
+        let n = sem_acento(&c.nome);
+        if n.is_empty() {
+            continue;
+        }
+        if let Some(e) = estudos.iter().rev().find(|e| sem_acento(&e.titulo) == n) {
+            v.push((c.nome.clone(), e.cpk));
+            c.capacidade.push(e.clone());
         }
     }
     v

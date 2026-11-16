@@ -190,3 +190,59 @@ fn cpk_volta_da_qualidade() {
         app.projeto.as_ref().unwrap().caracteristicas
     );
 }
+
+#[test]
+fn capacidade_simulada_atualiza_todas_pelo_nome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (pasta, ron) = preparar(dir.path());
+    let mut app = App::new(Some(dir.path().join("cfg6.json")));
+    assert!(app.abrir(&pasta));
+    let p = app.projeto.as_ref().unwrap();
+    assert!(p.caracteristicas.len() >= 2);
+    let c0 = p.caracteristicas[0].clone();
+    let c1 = p.caracteristicas[1].clone();
+    let mut ped = utsim_produto_app::integracao::pedido_capacidade(&ron, "Solda", &c0, &pasta);
+    ped.gravar(&app.pasta_troca()).unwrap();
+    app.aguardando.push((ped.clone(), c0.id));
+
+    // A resposta da Qualidade (`capacidade_simulada`): todas as características do modelo,
+    // com número, null e erro.
+    let mut r = utsim_troca::Resposta::nova(
+        &ped,
+        utsim_troca::Estado::Concluido,
+        utsim_troca::Origem {
+            app: "qualidade".into(),
+            versao: "0".into(),
+            quem: "Ana".into(),
+            quando: "2026-11-17T10:20:00Z".into(),
+        },
+    );
+    r.resultado = Some(utsim_troca::Resultado {
+        ferramenta: "capacidade_simulada".into(),
+        formato: 1,
+        dados: serde_json::json!({ "modelo": "bike.ron", "replicacoes": 5, "caracteristicas": [
+            { "nome": c0.nome, "objeto": "Solda", "n": 480, "lie": c0.lie, "lse": c0.lse,
+              "media": 1050.1, "desvio": 0.4, "cp": 1.66, "cpk": 1.58, "cpk_lo": 1.5,
+              "cpk_hi": 1.66, "ppk": 1.55, "ppm": 0.1, "erro": null },
+            { "nome": c1.nome, "objeto": "Solda", "n": 480, "lie": null, "lse": null,
+              "media": 3.0, "desvio": 0.1, "cp": 0.9, "cpk": 0.85, "cpk_lo": null,
+              "cpk_hi": null, "ppk": 0.8, "ppm": 5000.0, "erro": null },
+            { "nome": "outra_do_modelo", "objeto": "Serra", "n": 0, "cp": null, "cpk": null,
+              "erro": "sem LIE nem LSE" }
+        ]}),
+    });
+    r.gravar(ped.resposta.as_ref().unwrap()).unwrap();
+    app.ler_outros(None);
+    assert!(app.aguardando.is_empty());
+    let p = app.projeto.as_ref().unwrap();
+    let e0 = p.caracteristicas[0].ultimo_estudo().unwrap();
+    assert_eq!(e0.cpk, Some(1.58));
+    assert_eq!(e0.n, Some(480));
+    assert_eq!(e0.no.as_deref(), Some("Solda"));
+    assert_eq!(e0.data, "2026-11-17");
+    assert_eq!(
+        p.caracteristicas[1].ultimo_estudo().unwrap().cpk,
+        Some(0.85)
+    );
+    assert!(app.mensagem.contains("1,58") || app.mensagem.contains("1.58"));
+}

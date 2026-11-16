@@ -617,3 +617,7 @@ car-cpk_historico = Capability studies (newest first):
 car-cpk_chegou = The capability of { $nome } came back from Qualidade: Cpk { $cpk }.
 car-cpk_sem_estudo = Qualidade closed without a capability study of { $nome }.
 car-cpk_erro = Qualidade did not run the study of { $nome }: { $erro }
+car-cpk_outras = { $n ->
+    [one] One more characteristic got its Cpk.
+   *[other] { $n } more characteristics got their Cpk.
+}

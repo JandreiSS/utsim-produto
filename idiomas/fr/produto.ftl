@@ -620,3 +620,7 @@ car-cpk_historico = Études de capabilité (la plus récente d’abord) :
 car-cpk_chegou = La capabilité de { $nome } est revenue de Qualidade : Cpk { $cpk }.
 car-cpk_sem_estudo = Qualidade a été fermé sans étude de capabilité de { $nome }.
 car-cpk_erro = Qualidade n’a pas fait l’étude de { $nome } : { $erro }
+car-cpk_outras = { $n ->
+    [one] Une caractéristique de plus a reçu son Cpk.
+   *[other] { $n } caractéristiques de plus ont reçu leur Cpk.
+}
