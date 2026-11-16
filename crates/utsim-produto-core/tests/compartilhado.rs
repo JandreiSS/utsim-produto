@@ -236,3 +236,51 @@ fn assinaturas_dos_portoes() {
     assert_eq!(assinaturas::invalidos(&s), 1);
     assert!(assinaturas::do_aprovador(&s, 0, "Ane").is_none());
 }
+
+#[test]
+fn campo_de_versao_mais_nova_nao_some() {
+    let dir = tempfile::tempdir().unwrap();
+    let raiz = dir.path().join("Bike");
+    let (mut c, p) = Compartilhado::criar(&raiz, &projeto()).unwrap();
+    // Uma versão mais nova grava um campo que esta não conhece.
+    let novo = diario::Op::Por {
+        c: vec![diario::Passo::Chave("campo_futuro".into())],
+        v: serde_json::json!({ "x": 1 }),
+    };
+    let mut q = p.clone();
+    q.nome = "Com campo novo".into();
+    c.gravar(&chave(9), "Dani", &q, 1).unwrap();
+    let pasta_dani = raiz
+        .join(diario::DIARIO)
+        .join(diario::curta(&chave(9).publica()));
+    // Um lote da versão nova, assinado na cadeia da Dani.
+    let (c2, _) = Compartilhado::abrir(&raiz).unwrap();
+    let ultimo: utsim_diario::Elo =
+        serde_json::from_str(&std::fs::read_to_string(pasta_dani.join("000001.json")).unwrap())
+            .unwrap();
+    let lote = diario::Lote {
+        pessoa: "Dani".into(),
+        chave: chave(9).publica(),
+        sequencia: 0,
+        anterior: String::new(),
+        quando: 2,
+        ops: vec![novo],
+    };
+    let elo = utsim_diario::assinar(&chave(9), lote, Some(&ultimo)).unwrap();
+    std::fs::write(
+        pasta_dani.join("000002.json"),
+        serde_json::to_string(&elo).unwrap(),
+    )
+    .unwrap();
+    drop(c2);
+    // Quem tem esta versão abre, edita outra coisa e grava: o lote não tira o campo novo.
+    let (mut e, mut pe) = Compartilhado::abrir(&raiz).unwrap();
+    pe.descricao = "editado".into();
+    assert!(e.gravar(&chave(1), "Ana", &pe, 3).unwrap());
+    let ultimo_lote = e.lotes().last().unwrap();
+    assert!(
+        ultimo_lote.ops.iter().all(|o| o.area() != "campo_futuro"),
+        "{:?}",
+        ultimo_lote.ops
+    );
+}

@@ -585,8 +585,10 @@ impl Compartilhado {
                 aplicar(&mut v, o);
             }
         }
+        // O estado conhecido é o do tipo (sem campo que esta versão não conhece): as
+        // diferenças da próxima gravação são só as edições de quem grava.
         if let Ok(p) = de_valor(&v) {
-            self.estado = v;
+            self.estado = para_valor(&p);
             return Ok(p);
         }
         let mut v = self.base.clone();
@@ -600,7 +602,7 @@ impl Compartilhado {
             }
         }
         let p = de_valor(&v)?;
-        self.estado = v;
+        self.estado = para_valor(&p);
         Ok(p)
     }
 
