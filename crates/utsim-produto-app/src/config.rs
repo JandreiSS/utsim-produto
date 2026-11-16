@@ -17,28 +17,17 @@ pub struct Config {
 
 /// `%APPDATA%/UTSim/produto.json` (ou `~/.config/UTSim/produto.json`).
 pub fn arquivo_padrao() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(base.join("UTSim").join("produto.json"))
+    utsim_pasta::config::arquivo("produto.json")
 }
 
 impl Config {
     pub fn ler(arquivo: Option<&Path>) -> Config {
-        arquivo
-            .and_then(|a| std::fs::read_to_string(a).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        arquivo.map(utsim_pasta::config::ler).unwrap_or_default()
     }
 
     pub fn gravar(&self, arquivo: Option<&Path>) {
-        let Some(a) = arquivo else { return };
-        if let Some(d) = a.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        if let Ok(t) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(a, t);
+        if let Some(a) = arquivo {
+            let _ = utsim_pasta::config::gravar(a, self);
         }
     }
 }
