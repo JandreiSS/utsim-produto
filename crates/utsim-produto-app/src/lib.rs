@@ -7,6 +7,7 @@ pub mod app;
 pub mod config;
 pub mod exemplo;
 pub mod integracao;
+pub mod relatorio;
 pub mod telas;
 pub mod texto;
 pub mod visual;

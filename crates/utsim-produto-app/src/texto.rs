@@ -46,3 +46,18 @@ pub fn dx(s: String) -> Valor<'static> {
 pub fn sx(s: String) -> Valor<'static> {
     s.into()
 }
+
+/// Um aviso ou erro da exportação na língua de agora (`exp-<chave>`).
+pub fn mensagem(m: &utsim_produto_core::simulacao::Mensagem) -> String {
+    let chave = format!("exp-{}", m.chave);
+    let args: Vec<(&str, Valor)> = m.args.iter().map(|(k, v)| (*k, sx(v.clone()))).collect();
+    fx(&chave, &args)
+}
+
+/// Um erro do núcleo na língua de agora, quando ele tem texto próprio.
+pub fn erro(e: &utsim_produto_core::Erro) -> String {
+    match e {
+        utsim_produto_core::Erro::Exportacao(m) => mensagem(m),
+        _ => e.to_string(),
+    }
+}

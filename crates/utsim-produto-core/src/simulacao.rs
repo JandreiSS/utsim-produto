@@ -17,6 +17,7 @@
 //! Só campos que o formato do modelo já tem são escritos.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -74,7 +75,79 @@ pub struct Recurso {
 pub struct Linha {
     pub fluxos: Vec<Fluxo>,
     pub recursos: Vec<Recurso>,
-    pub avisos: Vec<String>,
+    pub avisos: Vec<Mensagem>,
+}
+
+/// Um aviso ou um erro da exportação: a chave do texto (`exp-<chave>` em `produto.ftl`) e
+/// os valores com nome, para o app mostrar na língua de quem usa. `Display` dá o texto em
+/// português.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mensagem {
+    pub chave: &'static str,
+    pub args: Vec<(&'static str, String)>,
+}
+
+impl Mensagem {
+    pub fn nova(chave: &'static str, args: &[(&'static str, &str)]) -> Self {
+        Self {
+            chave,
+            args: args.iter().map(|(k, v)| (*k, v.to_string())).collect(),
+        }
+    }
+
+    /// Todas as chaves, para conferir que as cinco línguas têm cada uma.
+    pub const CHAVES: &'static [&'static str] = &[
+        "sem_produto",
+        "sem_recursos",
+        "fora_de_ordem",
+        "operacao_sem_recurso",
+        "passa_duas_vezes",
+        "tempo_invalido",
+        "caracteristica_repetida",
+        "intervalo_zero",
+        "demanda_zero",
+        "recurso_reservado",
+        "tipo_novo",
+        "sem_processador",
+        "nao_e_processador",
+    ];
+
+    fn modelo(&self) -> &'static str {
+        match self.chave {
+            "sem_produto" => {
+                "não há produto para simular: crie um item do tipo produto ou uma variante"
+            }
+            "sem_recursos" => "nenhuma operação com recurso: defina os roteiros antes de simular",
+            "fora_de_ordem" => {
+                "{fluxo}: passa por {recurso} fora da ordem da linha; a linha segue a ordem do primeiro produto"
+            }
+            "operacao_sem_recurso" => {
+                "{fluxo}: a operação {operacao} não tem recurso e fica de fora"
+            }
+            "passa_duas_vezes" => {
+                "{fluxo}: passa duas vezes por {recurso}; só a primeira operação conta"
+            }
+            "tempo_invalido" => "{recurso}: tempo inválido: {erro}",
+            "caracteristica_repetida" => "{recurso}: a característica {nome} aparece duas vezes",
+            "intervalo_zero" => "o intervalo entre chegadas precisa ser maior que zero",
+            "demanda_zero" => "a demanda das variantes soma zero",
+            "recurso_reservado" => "o recurso não pode se chamar {recurso}",
+            "tipo_novo" => "tipo de item novo no modelo: {tipo}",
+            "sem_processador" => "o modelo não tem o processador {recurso}",
+            "nao_e_processador" => "{recurso} existe no modelo mas não é um processador",
+            _ => "{chave}",
+        }
+    }
+}
+
+impl fmt::Display for Mensagem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut s = self.modelo().replace("{chave}", self.chave);
+        for (k, v) in &self.args {
+            s = s.replace(&format!("{{{k}}}"), v);
+        }
+        f.write_str(&s)
+    }
 }
 
 /// Um nome que serve de rótulo no modelo (sem espaços).
@@ -148,9 +221,7 @@ impl Projeto {
     pub fn linha(&self) -> Result<Linha, Erro> {
         let fluxos = self.fluxos();
         if fluxos.is_empty() {
-            return Err(Erro::Regra(
-                "não há produto para simular: crie um item do tipo produto ou uma variante".into(),
-            ));
+            return Err(Erro::Exportacao(Mensagem::nova("sem_produto", &[])));
         }
         let mut avisos = Vec::new();
         // A ordem dos recursos: cada recurso novo entra logo depois do anterior do fluxo.
@@ -165,9 +236,9 @@ impl Projeto {
                 match ordem.iter().position(|x| x == r) {
                     Some(i) => {
                         if anterior.is_some_and(|a| i < a) {
-                            avisos.push(format!(
-                                "{}: passa por {r} fora da ordem da linha; a linha segue a ordem do primeiro produto",
-                                f.nome
+                            avisos.push(Mensagem::nova(
+                                "fora_de_ordem",
+                                &[("fluxo", &f.nome), ("recurso", r)],
                             ));
                         }
                         anterior = Some(i.max(anterior.unwrap_or(0)));
@@ -181,9 +252,7 @@ impl Projeto {
             }
         }
         if ordem.is_empty() {
-            return Err(Erro::Regra(
-                "nenhuma operação com recurso: defina os roteiros antes de simular".into(),
-            ));
+            return Err(Erro::Exportacao(Mensagem::nova("sem_recursos", &[])));
         }
         let mut recursos: Vec<Recurso> = ordem
             .iter()
@@ -199,9 +268,9 @@ impl Projeto {
             for op in &f.operacoes {
                 let Some(r) = recursos.iter_mut().find(|r| r.nome == op.recurso.trim()) else {
                     if op.recurso.trim().is_empty() {
-                        avisos.push(format!(
-                            "{}: a operação {} não tem recurso e fica de fora",
-                            f.nome, op.nome
+                        avisos.push(Mensagem::nova(
+                            "operacao_sem_recurso",
+                            &[("fluxo", &f.nome), ("operacao", &op.nome)],
                         ));
                     }
                     continue;
@@ -214,9 +283,9 @@ impl Projeto {
                     r.operacoes.push(op.id);
                 }
                 if r.tempos[k].is_some() {
-                    avisos.push(format!(
-                        "{}: passa duas vezes por {}; só a primeira operação conta",
-                        f.nome, r.nome
+                    avisos.push(Mensagem::nova(
+                        "passa_duas_vezes",
+                        &[("fluxo", &f.nome), ("recurso", &r.nome)],
                     ));
                 } else {
                     r.tempos[k] = Some(op.tempo_em(f.variante).clone());
@@ -226,7 +295,10 @@ impl Projeto {
         for r in &recursos {
             for d in r.tempos.iter().flatten() {
                 if let Err(e) = d.validate() {
-                    avisos.push(format!("{}: tempo inválido: {e}", r.nome));
+                    avisos.push(Mensagem::nova(
+                        "tempo_invalido",
+                        &[("recurso", &r.nome), ("erro", &e.to_string())],
+                    ));
                 }
             }
         }
@@ -241,7 +313,7 @@ impl Projeto {
     fn caracteristicas_do_recurso(
         &self,
         r: &Recurso,
-        avisos: &mut Vec<String>,
+        avisos: &mut Vec<Mensagem>,
     ) -> Vec<CharacteristicDef> {
         let mut nomes = BTreeSet::new();
         let mut saida = Vec::new();
@@ -251,9 +323,9 @@ impl Projeto {
             }
             let nome = nome_de_rotulo(&c.nome);
             if !nomes.insert(nome.clone()) {
-                avisos.push(format!(
-                    "{}: a característica {nome} aparece duas vezes",
-                    r.nome
+                avisos.push(Mensagem::nova(
+                    "caracteristica_repetida",
+                    &[("recurso", &r.nome), ("nome", &nome)],
                 ));
                 continue;
             }
@@ -280,16 +352,14 @@ impl Projeto {
     }
 
     /// O modelo do UTSim gerado a partir do produto.
-    pub fn gerar_modelo(&self, cfg: &Config) -> Result<(Model, Vec<String>), Erro> {
+    pub fn gerar_modelo(&self, cfg: &Config) -> Result<(Model, Vec<Mensagem>), Erro> {
         let Linha {
             fluxos,
             recursos,
             mut avisos,
         } = self.linha()?;
         if !(cfg.intervalo.is_finite() && cfg.intervalo > 0.0) {
-            return Err(Erro::Regra(
-                "o intervalo entre chegadas precisa ser maior que zero".into(),
-            ));
+            return Err(Erro::Exportacao(Mensagem::nova("intervalo_zero", &[])));
         }
         let dist = |d: &Dist| serde_json::to_value(d).expect("a distribuição vira JSON");
         let varios = fluxos.len() > 1;
@@ -322,7 +392,7 @@ impl Projeto {
                 .map(|(f, n)| json!([n, if f.demanda > 0.0 { f.demanda } else { 0.0 }]))
                 .collect();
             if fluxos.iter().all(|f| f.demanda <= 0.0) {
-                return Err(Erro::Regra("a demanda das variantes soma zero".into()));
+                return Err(Erro::Exportacao(Mensagem::nova("demanda_zero", &[])));
             }
             chegada["item_type_mix"] = json!(mix);
         } else {
@@ -339,9 +409,9 @@ impl Projeto {
         let mut x = 0.0;
         for r in &recursos {
             if reservados.contains(&r.nome.as_str()) || r.nome.starts_with("Fila ") {
-                return Err(Erro::Regra(format!(
-                    "o recurso não pode se chamar {}",
-                    r.nome
+                return Err(Erro::Exportacao(Mensagem::nova(
+                    "recurso_reservado",
+                    &[("recurso", &r.nome)],
                 )));
             }
             let fila = format!("Fila {}", r.nome);
@@ -422,7 +492,7 @@ impl Projeto {
     /// Grava os tempos, as capacidades, os setups, as receitas e as características num
     /// modelo que já existe, casando cada recurso com o processador de mesmo nome. O resto do
     /// modelo (leiaute, ligações, equipes) fica como está. Devolve os avisos.
-    pub fn atualizar_modelo(&self, modelo: &mut Model) -> Result<Vec<String>, Erro> {
+    pub fn atualizar_modelo(&self, modelo: &mut Model) -> Result<Vec<Mensagem>, Erro> {
         let Linha {
             fluxos,
             recursos,
@@ -443,7 +513,7 @@ impl Projeto {
                         asset: None,
                         labels: Default::default(),
                     });
-                    avisos.push(format!("tipo de item novo no modelo: {n}"));
+                    avisos.push(Mensagem::nova("tipo_novo", &[("tipo", &n)]));
                     modelo.item_types.len() - 1
                 }
             };
@@ -452,7 +522,7 @@ impl Projeto {
         for r in &recursos {
             let carac = self.caracteristicas_do_recurso(r, &mut avisos);
             let Some(obj) = modelo.objects.iter_mut().find(|o| o.name == r.nome) else {
-                avisos.push(format!("o modelo não tem o processador {}", r.nome));
+                avisos.push(Mensagem::nova("sem_processador", &[("recurso", &r.nome)]));
                 continue;
             };
             let ObjectKind::Processor {
@@ -463,10 +533,7 @@ impl Projeto {
                 ..
             } = &mut obj.kind
             else {
-                avisos.push(format!(
-                    "{} existe no modelo mas não é um processador",
-                    r.nome
-                ));
+                avisos.push(Mensagem::nova("nao_e_processador", &[("recurso", &r.nome)]));
                 continue;
             };
             *capacity = r.capacidade;
@@ -575,7 +642,7 @@ pub fn exportar(
     cfg: &Config,
     destino: &Path,
     pasta: Option<&Path>,
-) -> Result<Vec<String>, Erro> {
+) -> Result<Vec<Mensagem>, Erro> {
     let (mut modelo, avisos) = projeto.gerar_modelo(cfg)?;
     ligar(&mut modelo, projeto, pasta, destino);
     let cab = format!(
@@ -592,7 +659,7 @@ pub fn atualizar_arquivo(
     projeto: &Projeto,
     caminho: &Path,
     pasta: Option<&Path>,
-) -> Result<Vec<String>, Erro> {
+) -> Result<Vec<Mensagem>, Erro> {
     let texto = utsim_pasta::read_text(caminho)?;
     let mut modelo =
         Model::parse_in(&texto, caminho.parent()).map_err(|e| Erro::Modelo(e.to_string()))?;

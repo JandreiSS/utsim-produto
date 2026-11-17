@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText, Ui};
 use utsim_produto_core::Projeto;
-use utsim_produto_core::simulacao::{self, Config, Linha};
+use utsim_produto_core::simulacao::{self, Config, Linha, Mensagem};
 use utsim_ui_tema::arquivos::{self, Filtro, Tipo};
 
 use super::Msg;
 use crate::app::textos;
-use crate::texto::{fx, sx, tx};
+use crate::texto::{erro, fx, mensagem, sx, tx};
 use crate::widgets::titulo;
 
 #[derive(Default)]
@@ -18,7 +18,7 @@ pub struct Estado {
     pub cfg: Config,
     pub destino: String,
     pub existente: String,
-    pub avisos: Vec<String>,
+    pub avisos: Vec<Mensagem>,
 }
 
 fn filtro_ron() -> Filtro {
@@ -34,7 +34,7 @@ impl Estado {
         let mut msg = self.ligado(ui, p, pasta);
         match p.linha() {
             Err(e) => {
-                ui.colored_label(Color32::from_rgb(250, 204, 89), e.to_string());
+                ui.colored_label(Color32::from_rgb(250, 204, 89), erro(&e));
                 return None;
             }
             Ok(l) => {
@@ -69,7 +69,7 @@ impl Estado {
                     ui.label(RichText::new(tx("sim-mistura")).weak());
                 }
                 for a in &l.avisos {
-                    ui.colored_label(Color32::from_rgb(250, 204, 89), a);
+                    ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
                 }
             }
         }
@@ -140,7 +140,7 @@ impl Estado {
                         &[("arquivo", sx(destino.display().to_string()))],
                     ))
                 }
-                Err(e) => Err(e.to_string()),
+                Err(e) => Err(erro(&e)),
             });
         }
 
@@ -172,14 +172,14 @@ impl Estado {
                         &[("arquivo", sx(alvo.display().to_string()))],
                     ))
                 }
-                Err(e) => Err(e.to_string()),
+                Err(e) => Err(erro(&e)),
             });
         }
         if !self.avisos.is_empty() {
             ui.add_space(8.0);
             ui.strong(tx("sim-avisos"));
             for a in &self.avisos {
-                ui.colored_label(Color32::from_rgb(250, 204, 89), a);
+                ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
             }
         }
         msg
@@ -445,7 +445,7 @@ impl Estado {
                             p.modelo_resumo = Some(p.resumo_simulacao());
                             Ok(fx("sim-atualizado", &[("arquivo", sx(nome.clone()))]))
                         }
-                        Err(e) => Err(e.to_string()),
+                        Err(e) => Err(erro(&e)),
                     });
                 }
             });

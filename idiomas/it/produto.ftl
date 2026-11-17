@@ -624,3 +624,45 @@ car-cpk_outras = { $n ->
     [one] Un’altra caratteristica ha ricevuto il Cpk.
    *[other] Altre { $n } caratteristiche hanno ricevuto il Cpk.
 }
+
+## avisos e erros da exportação (utsim_produto_core::simulacao::Mensagem)
+exp-sem_produto = Non c’è un prodotto da simulare: crea un articolo di tipo prodotto o una variante.
+exp-sem_recursos = Nessuna operazione ha una risorsa: definisci i cicli prima di simulare.
+exp-fora_de_ordem = { $fluxo }: passa per { $recurso } fuori dall’ordine della linea; la linea segue l’ordine del primo prodotto.
+exp-operacao_sem_recurso = { $fluxo }: l’operazione { $operacao } non ha una risorsa e resta fuori.
+exp-passa_duas_vezes = { $fluxo }: passa due volte per { $recurso }; conta solo la prima operazione.
+exp-tempo_invalido = { $recurso }: tempo non valido ({ $erro }).
+exp-caracteristica_repetida = { $recurso }: la caratteristica { $nome } compare due volte; entra solo la prima.
+exp-intervalo_zero = L’intervallo tra gli arrivi deve essere maggiore di zero.
+exp-demanda_zero = La domanda delle varianti è zero.
+exp-recurso_reservado = Una risorsa non può chiamarsi { $recurso }: cambia il nome nel ciclo.
+exp-tipo_novo = Nuovo tipo di articolo nel modello: { $tipo }.
+exp-sem_processador = Il modello non ha il processore { $recurso }.
+exp-nao_e_processador = { $recurso } esiste nel modello, ma non è un processore.
+
+## relatório do portão (relatorio.rs)
+rel-botao = Rapporto del gate
+rel-botao_ajuda = Salva il rapporto di questa fase (HTML e PDF) nella cartella relatorios del progetto.
+rel-gravado = Rapporto salvato in { $arquivo } (con il PDF accanto).
+rel-titulo = Gate: { $fase }
+rel-revisao = Revisione { $n }
+rel-fase = Fase
+rel-projeto = Progetto
+rel-situacao = Stato
+rel-nenhuma = Nessuna.
+rel-entrega = Consegna
+rel-responsavel = Responsabile
+rel-onde = Dove si trova
+rel-feita = Fatta
+rel-item = Voce
+rel-ok = OK
+rel-nome = Nome
+rel-data = Data
+rel-assinatura = Firma
+rel-decisoes = Decisioni di questo gate
+rel-decisao = Decisione
+rel-quem = Chi
+rel-sim = sì
+rel-nao = no
+rel-aviso_assinatura = La colonna Firma mostra i sigilli dell’app: rivelano una modifica fatta fuori dall’app, ma non sono una firma digitale con valore legale.
+rel-rodape = Rapporto generato da UTSim Desenvolvimento de Produto.

@@ -24,6 +24,8 @@ pub struct Estado {
     pub selos: Vec<Selado>,
     /// Uma aprovação ou decisão a selar (o app tira e sela depois de desenhar).
     pub assinar: Option<Aprovacao>,
+    /// O portão (índice da fase) cujo relatório gravar (o app tira e grava).
+    pub relatorio: Option<usize>,
 }
 
 impl Default for Estado {
@@ -34,6 +36,7 @@ impl Default for Estado {
             justificativa: String::new(),
             selos: Vec::new(),
             assinar: None,
+            relatorio: None,
         }
     }
 }
@@ -318,6 +321,13 @@ impl Estado {
                     ui.horizontal(|ui| {
                         if ui.button(tx("fas-novo_aprovador")).clicked() {
                             f.aprovadores.push(Aprovador::default());
+                        }
+                        if ui
+                            .button(tx("rel-botao"))
+                            .on_hover_text(tx("rel-botao_ajuda"))
+                            .clicked()
+                        {
+                            self.relatorio = Some(i);
                         }
                         if i != atual && ui.button(tx("fas-remover_fase")).clicked() {
                             remover = true;

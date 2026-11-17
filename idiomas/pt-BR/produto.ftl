@@ -621,3 +621,45 @@ car-cpk_outras = { $n ->
     [one] Mais uma característica recebeu o Cpk.
    *[other] Mais { $n } características receberam o Cpk.
 }
+
+## avisos e erros da exportação (utsim_produto_core::simulacao::Mensagem)
+exp-sem_produto = Não há produto para simular: crie um item do tipo produto ou uma variante.
+exp-sem_recursos = Nenhuma operação com recurso: defina os roteiros antes de simular.
+exp-fora_de_ordem = { $fluxo }: passa por { $recurso } fora da ordem da linha; a linha segue a ordem do primeiro produto.
+exp-operacao_sem_recurso = { $fluxo }: a operação { $operacao } não tem recurso e fica de fora.
+exp-passa_duas_vezes = { $fluxo }: passa duas vezes por { $recurso }; só a primeira operação conta.
+exp-tempo_invalido = { $recurso }: tempo inválido ({ $erro }).
+exp-caracteristica_repetida = { $recurso }: a característica { $nome } aparece duas vezes; só a primeira entra.
+exp-intervalo_zero = O intervalo entre chegadas precisa ser maior que zero.
+exp-demanda_zero = A demanda das variantes soma zero.
+exp-recurso_reservado = Um recurso não pode se chamar { $recurso }: troque o nome no roteiro.
+exp-tipo_novo = Tipo de item novo no modelo: { $tipo }.
+exp-sem_processador = O modelo não tem o processador { $recurso }.
+exp-nao_e_processador = { $recurso } existe no modelo, mas não é um processador.
+
+## relatório do portão (relatorio.rs)
+rel-botao = Relatório do portão
+rel-botao_ajuda = Grava o relatório desta fase (HTML e PDF) na pasta relatorios do projeto.
+rel-gravado = Relatório gravado em { $arquivo } (e o PDF ao lado).
+rel-titulo = Portão: { $fase }
+rel-revisao = Revisão { $n }
+rel-fase = Fase
+rel-projeto = Projeto
+rel-situacao = Situação
+rel-nenhuma = Nenhuma.
+rel-entrega = Entrega
+rel-responsavel = Responsável
+rel-onde = Onde está
+rel-feita = Feita
+rel-item = Item
+rel-ok = OK
+rel-nome = Nome
+rel-data = Data
+rel-assinatura = Assinatura
+rel-decisoes = Decisões deste portão
+rel-decisao = Decisão
+rel-quem = Quem
+rel-sim = sim
+rel-nao = não
+rel-aviso_assinatura = A coluna Assinatura mostra os selos do app: revelam uma alteração feita fora dele, mas não são assinatura digital com valor legal.
+rel-rodape = Relatório gerado pelo UTSim Desenvolvimento de Produto.

@@ -260,4 +260,7 @@ pub enum Erro {
     Modelo(String),
     #[error("{0}")]
     Regra(String),
+    /// Um erro da exportação para a simulação, com a chave do texto.
+    #[error("{0}")]
+    Exportacao(crate::simulacao::Mensagem),
 }

@@ -465,6 +465,37 @@ impl App {
         }
     }
 
+    /// Grava o relatório (HTML e PDF) do portão da fase `i` na pasta do projeto.
+    pub fn relatorio_portao(&mut self, i: usize) -> Option<PathBuf> {
+        let (Some(pasta), Some(p)) = (self.pasta.clone(), self.projeto.as_ref()) else {
+            return None;
+        };
+        let ms = agora_ms();
+        let emitido = config::data_hora_utc(ms);
+        let doc = crate::relatorio::portao(p, i, &self.selos, &self.config.autor, &hoje())?;
+        // AAAAMMDD-HHMMSS do momento, para o nome do arquivo.
+        let d: String = emitido.chars().filter(char::is_ascii_digit).collect();
+        let momento = format!(
+            "{}-{}{:02}",
+            &d[..8.min(d.len())],
+            &d[8.min(d.len())..],
+            (ms / 1000).rem_euclid(60)
+        );
+        match crate::relatorio::gravar(&pasta, i, &doc, &emitido, &momento) {
+            Ok(h) => {
+                self.avisar(fx(
+                    "rel-gravado",
+                    &[("arquivo", sx(h.display().to_string()))],
+                ));
+                Some(h)
+            }
+            Err(e) => {
+                self.falhar(e);
+                None
+            }
+        }
+    }
+
     fn gravar_automatico(&mut self, ctx: &egui::Context) {
         let mudou = match (&self.projeto, &self.salvo) {
             (Some(a), Some(b)) => a != b,
@@ -542,6 +573,10 @@ impl App {
             // Uma aprovação ou decisão de portão a selar.
             if let Some(a) = self.fases.assinar.take() {
                 self.assinar(&a);
+            }
+            // O relatório de um portão.
+            if let Some(i) = self.fases.relatorio.take() {
+                self.relatorio_portao(i);
             }
             // Uma característica a estudar na Qualidade.
             if let Some((id, no)) = self.roteiros.pedir.take() {

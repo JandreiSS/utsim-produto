@@ -254,3 +254,85 @@ fn capturas() {
     assert!(!tx("app-requisitos").is_empty());
     utsim_idiomas::definir_nesta_thread(None);
 }
+
+#[test]
+fn avisos_da_exportacao_nas_cinco_linguas() {
+    use utsim_produto_core::simulacao::Mensagem;
+    let mut vistos = Vec::new();
+    for i in Idioma::TODOS {
+        utsim_idiomas::definir_nesta_thread(Some(i));
+        for &c in Mensagem::CHAVES {
+            let m = Mensagem::nova(
+                c,
+                &[
+                    ("fluxo", "Bici"),
+                    ("recurso", "Solda"),
+                    ("operacao", "Cortar"),
+                    ("erro", "x"),
+                    ("nome", "Folga"),
+                    ("tipo", "Bici"),
+                ],
+            );
+            let t = utsim_produto_app::texto::mensagem(&m);
+            assert!(!t.contains("exp-") && !t.contains('$'), "{i:?} {c}: {t}");
+            vistos.push(t);
+        }
+    }
+    utsim_idiomas::definir_nesta_thread(None);
+    // O português do núcleo (Display) também tem texto para cada chave.
+    for &c in Mensagem::CHAVES {
+        assert!(!Mensagem::nova(c, &[]).to_string().is_empty());
+    }
+    // Uma exportação sem produto dá o erro na língua escolhida.
+    utsim_idiomas::definir_nesta_thread(Some(Idioma::TODOS[1]));
+    let p = utsim_produto_core::Projeto::novo("Vazio", Default::default());
+    let e = utsim_produto_app::texto::erro(&p.linha().unwrap_err());
+    utsim_idiomas::definir_nesta_thread(None);
+    assert!(vistos.contains(&e), "{e}");
+}
+
+#[test]
+fn relatorio_do_portao() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    utsim_idiomas::definir_nesta_thread(Some(Idioma::PtBr));
+    let mut app = App::new(Some(dir.path().join("cfg").join("produto.json")));
+    quadros(&mut app, &ctx, 2);
+    app.config.autor = "Ana".into();
+    let pasta_p = dir.path().join("p");
+    assert!(app.criar(&pasta_p, "Bicicleta <leve>"));
+    preencher(&mut app);
+    {
+        let f = &mut app.projeto.as_mut().unwrap().fases.fases[0];
+        f.entregas.push(utsim_produto_core::fases::Entrega {
+            nome: "Estudo de mercado".into(),
+            feita: true,
+            ..Default::default()
+        });
+        f.aprovadores.push(utsim_produto_core::fases::Aprovador {
+            nome: "Beto".into(),
+            aprovou: Some(true),
+            data: "2026-11-17".into(),
+        });
+    }
+    let h = app.relatorio_portao(0).expect("gravou");
+    utsim_idiomas::definir_nesta_thread(None);
+    assert!(h.starts_with(pasta_p.join("relatorios")), "{h:?}");
+    let html = std::fs::read_to_string(&h).unwrap();
+    assert!(html.contains("Estudo de mercado"));
+    assert!(html.contains("Beto"));
+    // O nome do projeto sai escapado.
+    assert!(html.contains("Bicicleta &lt;leve&gt;"));
+    assert!(!html.contains("rel-"), "chave sem texto");
+    let pdf = std::fs::read(h.with_extension("pdf")).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    if let Some(d) = std::env::var_os("UTSIM_CAPTURAS") {
+        let d = std::path::PathBuf::from(d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("produto_relatorio_portao.html"), &html).unwrap();
+        std::fs::write(d.join("produto_relatorio_portao.pdf"), &pdf).unwrap();
+    }
+    assert!(app.mensagem.contains("relatorios"), "{}", app.mensagem);
+    // Fase que não existe: nada é gravado.
+    assert!(app.relatorio_portao(99).is_none());
+}
