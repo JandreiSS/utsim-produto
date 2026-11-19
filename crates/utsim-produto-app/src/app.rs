@@ -726,7 +726,9 @@ impl App {
             self.gravar_revisao();
         } else if ctx.input_mut(|i| i.consume_shortcut(&gravar)) {
             self.gravar_se_mudou();
-            self.avisar(tx("app-gravado_agora"));
+            if self.salvo == self.projeto {
+                self.avisar(tx("app-gravado_agora"));
+            }
         }
         const TELAS: [(egui::Key, Tela); 9] = [
             (Key::Num1, Tela::Requisitos),

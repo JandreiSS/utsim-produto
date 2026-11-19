@@ -82,6 +82,7 @@ impl Estado {
                 ui.label(tx("sim-intervalo"));
                 ui.add(
                     egui::DragValue::new(&mut self.cfg.intervalo)
+                        .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(0.1)
                         .range(0.001..=f64::MAX),
                 );
@@ -89,6 +90,7 @@ impl Estado {
                 ui.label(tx("sim-duracao"));
                 ui.add(
                     egui::DragValue::new(&mut self.cfg.duracao)
+                        .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(10.0)
                         .range(1.0..=f64::MAX),
                 );
@@ -96,6 +98,7 @@ impl Estado {
                 ui.label(tx("sim-aquecimento"));
                 ui.add(
                     egui::DragValue::new(&mut self.cfg.aquecimento)
+                        .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(10.0)
                         .range(0.0..=f64::MAX),
                 );

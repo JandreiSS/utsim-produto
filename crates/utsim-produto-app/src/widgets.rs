@@ -202,7 +202,12 @@ pub fn distribuicao(ui: &mut Ui, id: impl egui::AsIdSalt, d: &mut Dist) -> bool 
         let mut campo = |ui: &mut Ui, rotulo: &str, v: &mut f64| {
             ui.label(RichText::new(rotulo).weak());
             mudou |= ui
-                .add(egui::DragValue::new(v).speed(0.1).range(0.0..=f64::MAX))
+                .add(
+                    egui::DragValue::new(v)
+                        .custom_parser(utsim_ui_tema::campos::ler_numero)
+                        .speed(0.1)
+                        .range(0.0..=f64::MAX),
+                )
                 .changed();
         };
         match d {
