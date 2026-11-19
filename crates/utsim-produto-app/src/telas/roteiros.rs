@@ -151,7 +151,11 @@ impl Estado {
                                 }
                             });
                     }
-                    if ui.button(tx("rot-excluir")).clicked() {
+                    if utsim_ui_tema::campos::botao_confirmado(
+                        ui,
+                        tx("rot-excluir"),
+                        ("operacao", id),
+                    ) {
                         remover = Some(id);
                     }
                 });
@@ -239,7 +243,11 @@ impl Estado {
                     ui.push_id(("cn", c.id), |ui| {
                         ui.add_sized([130.0, 22.0], egui::TextEdit::singleline(&mut c.nome))
                     });
-                    ui.add(egui::DragValue::new(&mut c.nominal).speed(0.01));
+                    ui.add(
+                        egui::DragValue::new(&mut c.nominal)
+                            .custom_parser(utsim_ui_tema::campos::ler_numero)
+                            .speed(0.01),
+                    );
                     widgets::numero_opcional(ui, ("cl", c.id), &mut c.lie, 70.0);
                     widgets::numero_opcional(ui, ("cu", c.id), &mut c.lse, 70.0);
                     ui.push_id(("cun", c.id), |ui| {
@@ -280,6 +288,7 @@ impl Estado {
                         });
                     ui.add(
                         egui::DragValue::new(&mut c.desvio)
+                            .custom_parser(utsim_ui_tema::campos::ler_numero)
                             .speed(0.001)
                             .range(0.0..=f64::MAX),
                     )
@@ -308,7 +317,12 @@ impl Estado {
                     if r.clicked() {
                         abrir = recurso.map(|r| (c.id, r));
                     }
-                    if ui.small_button("×").clicked() {
+                    if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                        ui,
+                        "×",
+                        tx("rot-tirar_caracteristica_aviso"),
+                        ("caracteristica", c.id),
+                    ) {
                         tirar = Some(k);
                     }
                     ui.end_row();
