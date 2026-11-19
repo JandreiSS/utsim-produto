@@ -177,6 +177,7 @@ impl Estado {
                         ui.label(nome);
                         ui.add(
                             egui::DragValue::new(&mut c.quantidade)
+                                .custom_parser(utsim_ui_tema::campos::ler_numero)
                                 .speed(0.1)
                                 .range(0.0001..=f64::MAX),
                         );
@@ -240,6 +241,7 @@ impl Estado {
             }
             ui.add(
                 egui::DragValue::new(&mut self.comp_qtd)
+                    .custom_parser(utsim_ui_tema::campos::ler_numero)
                     .speed(0.1)
                     .range(0.0001..=f64::MAX),
             );
@@ -357,6 +359,7 @@ impl Estado {
                             ui.horizontal(|ui| {
                                 ui.add(
                                     egui::DragValue::new(&mut v.demanda)
+                                        .custom_parser(utsim_ui_tema::campos::ler_numero)
                                         .speed(0.1)
                                         .range(0.0..=f64::MAX),
                                 );
@@ -447,6 +450,7 @@ impl Estado {
                             }
                             ui.add(
                                 egui::DragValue::new(&mut c.quantidade)
+                                    .custom_parser(utsim_ui_tema::campos::ler_numero)
                                     .speed(0.1)
                                     .range(0.0001..=f64::MAX),
                             );
@@ -458,7 +462,11 @@ impl Estado {
                     if let Some(k) = tirar {
                         v.extras.remove(k);
                     }
-                    if ui.button(tx("var-excluir")).clicked() {
+                    if utsim_ui_tema::campos::botao_confirmado(
+                        ui,
+                        tx("var-excluir"),
+                        ("variante", v.id),
+                    ) {
                         remover = Some(v.id);
                     }
                 });

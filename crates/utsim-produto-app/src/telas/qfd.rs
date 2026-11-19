@@ -221,6 +221,7 @@ impl Estado {
                     egui::Button::new(tx("qfd-trazer_requisitos")),
                 )
                 .on_hover_text(tx("qfd-trazer_ajuda"))
+                .on_disabled_hover_text(tx("qfd-trazer_sem_requisitos"))
                 .clicked()
             {
                 trazer(q, clientes.clone());
@@ -949,7 +950,12 @@ impl Estado {
                                 );
                                 ui.label(tx("qfd-peso"));
                                 ui.add(egui::Slider::new(&mut nec.peso, 1..=5));
-                                if ui.button(tx("qfd-tirar")).clicked() {
+                                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                                    ui,
+                                    tx("qfd-tirar"),
+                                    tx("qfd-tirar_necessidade_aviso"),
+                                    ("necessidade", n),
+                                ) {
                                     tirar = true;
                                 }
                             });
@@ -975,7 +981,12 @@ impl Estado {
                                 );
                                 ui.label(tx("qfd-dificuldade"));
                                 ui.add(egui::Slider::new(&mut tec.dificuldade, 0..=5));
-                                if ui.button(tx("qfd-tirar")).clicked() {
+                                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                                    ui,
+                                    tx("qfd-tirar"),
+                                    tx("qfd-tirar_tecnica_aviso"),
+                                    ("tecnica", t),
+                                ) {
                                     tirar = true;
                                 }
                             });
@@ -1004,7 +1015,14 @@ impl Estado {
                             .text_color(cor_serie(k)),
                     );
                 });
-                if k > 0 && ui.small_button("×").clicked() {
+                if k > 0
+                    && utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                        ui,
+                        "×",
+                        tx("qfd-tirar_concorrente_aviso"),
+                        ("concorrente", k),
+                    )
+                {
                     tirar_c = Some(k);
                 }
             }

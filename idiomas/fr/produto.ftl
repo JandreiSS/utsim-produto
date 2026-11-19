@@ -624,3 +624,12 @@ car-cpk_outras = { $n ->
     [one] Une caractéristique de plus a reçu son Cpk.
    *[other] { $n } caractéristiques de plus ont reçu leur Cpk.
 }
+rot-tirar_caracteristica_aviso = Retire la caractéristique et tout son historique de Cpk.
+qfd-tirar_necessidade_aviso = Retire le besoin et toutes les relations de sa ligne.
+qfd-tirar_tecnica_aviso = Retire la caractéristique technique et toutes les relations de sa colonne.
+qfd-tirar_concorrente_aviso = Retire le concurrent et toutes ses notes.
+qfd-trazer_sem_requisitos = Le projet n’a pas d’exigences client à importer.
+fas-trocar_modelo_aviso = Remplace toutes les phases ; livrables, checklist, approbateurs et dates saisis sont perdus.
+fas-confirmar_decisao = Enregistrer la décision « { $decisao } » ? Elle va au journal et ne peut pas être annulée.
+fas-confirmar = Confirmer
+fas-cancelar = Annuler

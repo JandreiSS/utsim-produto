@@ -24,6 +24,8 @@ pub struct Estado {
     pub selos: Vec<Selado>,
     /// Uma aprovação ou decisão a selar (o app tira e sela depois de desenhar).
     pub assinar: Option<Aprovacao>,
+    /// A decisão clicada, esperando "Confirmar" (decidir não se desfaz).
+    confirmar: Option<Decisao>,
 }
 
 impl Default for Estado {
@@ -34,6 +36,7 @@ impl Default for Estado {
             justificativa: String::new(),
             selos: Vec::new(),
             assinar: None,
+            confirmar: None,
         }
     }
 }
@@ -85,15 +88,23 @@ impl Estado {
             if pode_trocar {
                 ui.separator();
                 ui.label(RichText::new(tx("fas-trocar_modelo")).weak());
-                if ui.button(tx("fas-usar_padrao")).clicked() {
+                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                    ui,
+                    tx("fas-usar_padrao"),
+                    tx("fas-trocar_modelo_aviso"),
+                    "usar_padrao",
+                ) {
                     *m = crate::app::fases_padrao();
                     self.sel = None;
                 }
-                if ui
-                    .button(tx("fas-usar_apqp"))
-                    .on_hover_text(tx("fas-apqp_ajuda"))
-                    .clicked()
-                {
+                let aviso_apqp =
+                    format!("{} {}", tx("fas-apqp_ajuda"), tx("fas-trocar_modelo_aviso"));
+                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                    ui,
+                    tx("fas-usar_apqp"),
+                    &aviso_apqp,
+                    "usar_apqp",
+                ) {
                     *m = crate::app::fases_apqp();
                     self.sel = None;
                 }
@@ -319,7 +330,13 @@ impl Estado {
                         if ui.button(tx("fas-novo_aprovador")).clicked() {
                             f.aprovadores.push(Aprovador::default());
                         }
-                        if i != atual && ui.button(tx("fas-remover_fase")).clicked() {
+                        if i > atual
+                            && utsim_ui_tema::campos::botao_confirmado(
+                                ui,
+                                tx("fas-remover_fase"),
+                                ("remover_fase", i),
+                            )
+                        {
                             remover = true;
                         }
                     });
@@ -381,10 +398,29 @@ impl Estado {
                                         r.on_hover_text(tx("fas-seguir_bloqueado"))
                                     };
                                     if r.clicked() {
-                                        decidir = Some(d);
+                                        self.confirmar = Some(d);
                                     }
                                 }
                             });
+                            if let Some(d) = self.confirmar {
+                                ui.horizontal(|ui| {
+                                    ui.label(fx(
+                                        "fas-confirmar_decisao",
+                                        &[("decisao", crate::texto::vx(&widgets::nome_decisao(d)))],
+                                    ));
+                                    let erro = ui.visuals().error_fg_color;
+                                    if ui
+                                        .button(RichText::new(tx("fas-confirmar")).color(erro))
+                                        .clicked()
+                                    {
+                                        decidir = Some(d);
+                                        self.confirmar = None;
+                                    }
+                                    if ui.button(tx("fas-cancelar")).clicked() {
+                                        self.confirmar = None;
+                                    }
+                                });
+                            }
                             if let Some(d) = decidir {
                                 self.decisao = d;
                                 {

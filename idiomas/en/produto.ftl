@@ -621,3 +621,12 @@ car-cpk_outras = { $n ->
     [one] One more characteristic got its Cpk.
    *[other] { $n } more characteristics got their Cpk.
 }
+rot-tirar_caracteristica_aviso = Removes the characteristic and all its Cpk history.
+qfd-tirar_necessidade_aviso = Removes the need and all relations in its row.
+qfd-tirar_tecnica_aviso = Removes the technical characteristic and all relations in its column.
+qfd-tirar_concorrente_aviso = Removes the competitor and all its ratings.
+qfd-trazer_sem_requisitos = There are no customer requirements in the project to bring.
+fas-trocar_modelo_aviso = Replaces all phases; typed deliverables, checklist, approvers and dates are lost.
+fas-confirmar_decisao = Record the decision "{ $decisao }"? It goes to the log and cannot be undone.
+fas-confirmar = Confirm
+fas-cancelar = Cancel
