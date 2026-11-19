@@ -442,6 +442,7 @@ impl Projeto {
                         color: f.cor.clone(),
                         asset: None,
                         labels: Default::default(),
+                        text_labels: Default::default(),
                     });
                     avisos.push(format!("tipo de item novo no modelo: {n}"));
                     modelo.item_types.len() - 1
