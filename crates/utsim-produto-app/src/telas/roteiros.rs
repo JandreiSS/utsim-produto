@@ -163,12 +163,7 @@ impl Estado {
             ui.add_space(4.0);
         }
         if let Some(id) = remover {
-            p.operacoes.retain(|o| o.id != id);
-            for c in &mut p.caracteristicas {
-                if c.operacao == Some(id) {
-                    c.operacao = None;
-                }
-            }
+            p.remover_operacao(id);
         }
     }
 
@@ -328,8 +323,10 @@ impl Estado {
                     ui.end_row();
                 }
             });
-        if let Some(k) = tirar {
-            p.caracteristicas.remove(k);
+        if let Some(k) = tirar
+            && let Some(id) = p.caracteristicas.get(k).map(|c| c.id)
+        {
+            p.remover_caracteristica(id);
         }
         if modelo.is_some() && abrir.is_some() {
             self.pedir = abrir;

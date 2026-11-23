@@ -1,4 +1,4 @@
-//! O domínio do UTSim Desenvolvimento de Produto (`docs/plano_desenvolvimento_produto.md`),
+//! O domínio do UTSim Produto (`docs/plano_desenvolvimento_produto.md`),
 //! sem janela:
 //!
 //! - [`requisitos`]: requisitos com hierarquia, especificações, verificações, versões e

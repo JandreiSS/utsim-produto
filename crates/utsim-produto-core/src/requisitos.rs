@@ -283,6 +283,30 @@ fn proximo_codigo<'a>(prefixo: &str, existentes: impl Iterator<Item = &'a str>) 
 }
 
 impl Projeto {
+    /// Tira um requisito e o que apontava para ele: os filhos sobem para o topo, os pedidos de
+    /// mudança e as necessidades da casa da qualidade deixam de citá-lo. Devolve se existia.
+    pub fn remover_requisito(&mut self, id: Id) -> bool {
+        let antes = self.requisitos.len();
+        self.requisitos.retain(|r| r.id != id);
+        if self.requisitos.len() == antes {
+            return false;
+        }
+        for r in &mut self.requisitos {
+            if r.pai == Some(id) {
+                r.pai = None;
+            }
+        }
+        for m in &mut self.mudancas {
+            m.requisitos.retain(|r| *r != id);
+        }
+        for n in &mut self.qfd.necessidades {
+            if n.requisito == Some(id) {
+                n.requisito = None;
+            }
+        }
+        true
+    }
+
     /// Um requisito novo em rascunho, com o próximo código do tipo.
     pub fn novo_requisito(&mut self, tipo: TipoRequisito, titulo: &str) -> Id {
         let id = self.novo_id();

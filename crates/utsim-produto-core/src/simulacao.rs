@@ -471,7 +471,7 @@ impl Projeto {
             "format": utsim_model::FORMAT_VERSION,
             "name": self.nome,
             "description": format!(
-                "Gerado pelo UTSim Desenvolvimento de Produto a partir de {} (revisão {}).",
+                "Gerado pelo UTSim Produto a partir de {} (revisão {}).",
                 self.nome, self.revisao
             ),
             "run": {
@@ -646,7 +646,7 @@ pub fn exportar(
     let (mut modelo, avisos) = projeto.gerar_modelo(cfg)?;
     ligar(&mut modelo, projeto, pasta, destino);
     let cab = format!(
-        "// Gerado pelo UTSim Desenvolvimento de Produto: {} (revisão {}).\n",
+        "// Gerado pelo UTSim Produto: {} (revisão {}).\n",
         projeto.nome, projeto.revisao
     );
     utsim_pasta::write_replace(destino, texto_ron(&modelo, &cab).as_bytes())?;

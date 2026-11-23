@@ -90,6 +90,7 @@ impl Estado {
             }
             return msg;
         }
+        widgets::tecla_excluir(ui, self.sel, &mut self.confirmar_excluir);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(320.0);
@@ -119,6 +120,16 @@ impl Estado {
             .iter()
             .map(|i| (i.id, p.nome_item(i.id), i.unidade.clone()))
             .collect();
+        ui.horizontal(|ui| {
+            ui.heading(p.nome_item(id));
+            excluir = widgets::excluir(
+                ui,
+                &mut self.confirmar_excluir,
+                id,
+                tx("est-excluir"),
+                tx("est-confirmar_excluir"),
+            );
+        });
         {
             let it = p.item_mut(id).expect("existe");
             widgets::secao(ui, tx("est-sec_identificacao"));
@@ -261,30 +272,10 @@ impl Estado {
             crate::widgets::secao(ui, tx("est-explosao"));
             arvore_explosao(ui, p, &explosao);
         }
-        // Excluir fica no fim e pede confirmação.
-        ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            if self.confirmar_excluir == Some(id) {
-                ui.label(RichText::new(tx("est-confirmar_excluir")).color(crate::visual::VERMELHO));
-                if crate::visual::botao_cor(ui, tx("est-excluir"), crate::visual::VERMELHO, true)
-                    .clicked()
-                {
-                    excluir = true;
-                    self.confirmar_excluir = None;
-                }
-                if ui.button(tx("req-cancelar")).clicked() {
-                    self.confirmar_excluir = None;
-                }
-            } else if ui
-                .add(egui::Button::new(RichText::new(tx("est-excluir")).weak()).frame(false))
-                .on_hover_text(tx("req-excluir_ajuda"))
-                .clicked()
-            {
-                self.confirmar_excluir = Some(id);
-            }
-        });
         if excluir {
+            let nome = p.nome_item(id);
             p.remover_item(id);
+            msg = Some(Ok(fx("est-excluido", &[("nome", sx(nome))])));
             self.sel = None;
         }
         msg
@@ -472,10 +463,7 @@ impl Estado {
                 });
         }
         if let Some(id) = remover {
-            p.variantes.retain(|v| v.id != id);
-            for o in &mut p.operacoes {
-                o.tempos_variante.retain(|(v, _)| *v != id);
-            }
+            p.remover_variante(id);
         }
     }
 }
@@ -577,6 +565,13 @@ impl Estado {
                 if resp.clicked() {
                     self.sel = Some(id);
                 }
+                resp.context_menu(|ui| {
+                    if ui.button(tx("est-excluir")).clicked() {
+                        self.sel = Some(id);
+                        self.confirmar_excluir = Some(id);
+                        ui.close();
+                    }
+                });
             }
         }
         if let (Some(a), Some(pos)) = (arrasto, ui.ctx().pointer_interact_pos()) {

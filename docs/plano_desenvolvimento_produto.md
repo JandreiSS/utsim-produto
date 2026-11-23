@@ -1,4 +1,4 @@
-# UTSim Desenvolvimento de Produto: plano
+# UTSim Produto: plano
 
 Pedido do Jandrei (13/11/2026): "Gostaria de criar mais um app que depois ficará integrado,
 especificamente sobre Desenvolvimento de Produto. Esse app deve permitir fazer toda a gestão
@@ -7,7 +7,7 @@ depois pode ser utilizado na simulação."
 
 ## O app
 
-- Nome: **UTSim Desenvolvimento de Produto**. Subtítulo no lançador: "Desenvolvimento de
+- Nome: **UTSim Produto** (até 2026-11 era "UTSim Desenvolvimento de Produto"). Subtítulo no lançador: "Desenvolvimento de
   produto". Programa `utsim-produto`, produto do lançador `produto`, tag `prod-v<versão>`.
 - Cor: magenta `#D9467A` (livre na paleta: azul do UTSim, azul da Qualidade, laranja da
   Segurança, verde-água da Estatística, verde do Seis Sigma, roxo do Ensino).

@@ -1,6 +1,6 @@
 [package]
 name = "utsim-produto-app"
-description = "UTSim Desenvolvimento de Produto: requisitos, fases, estrutura do produto, roteiros e o modelo para a simulação (janela nativa)"
+description = "UTSim Produto: requisitos, fases, estrutura do produto, roteiros e o modelo para a simulação (janela nativa)"
 version = "0.1.0"
 edition.workspace = true
 # eframe 0.36 needs Rust 1.95.

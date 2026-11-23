@@ -665,7 +665,7 @@ rel-quem = Qui
 rel-sim = oui
 rel-nao = non
 rel-aviso_assinatura = La colonne Signature montre les sceaux de l’application : ils révèlent une modification faite hors de l’application, mais ce ne sont pas des signatures électroniques ayant valeur légale.
-rel-rodape = Rapport généré par UTSim Desenvolvimento de Produto.
+rel-rodape = Rapport généré par UTSim Produit.
 rot-tirar_caracteristica_aviso = Retire la caractéristique et tout son historique de Cpk.
 qfd-tirar_necessidade_aviso = Retire le besoin et toutes les relations de sa ligne.
 qfd-tirar_tecnica_aviso = Retire la caractéristique technique et toutes les relations de sa colonne.
@@ -675,3 +675,13 @@ fas-trocar_modelo_aviso = Remplace toutes les phases ; livrables, checklist, app
 fas-confirmar_decisao = Enregistrer la décision « { $decisao } » ? Elle va au journal et ne peut pas être annulée.
 fas-confirmar = Confirmer
 fas-cancelar = Annuler
+
+## excluir e desfazer (app.rs, widgets.rs)
+app-desfazer = Annuler
+app-desfazer_ajuda = Annule la dernière modification du projet (Ctrl+Z).
+app-refazer = Rétablir
+app-refazer_ajuda = Rétablit ce qui a été annulé (Ctrl+Y).
+app-desfeito = Modification annulée. Ctrl+Y la rétablit.
+app-refeito = Modification rétablie.
+req-excluido = Exigence { $codigo } supprimée. Ctrl+Z annule.
+est-excluido = { $nome } supprimé. Ctrl+Z annule.

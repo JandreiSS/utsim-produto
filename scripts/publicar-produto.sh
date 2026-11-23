@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publica o UTSim Desenvolvimento de Produto pelo launcher, como produto próprio (`produto`): monta a
+# Publica o UTSim Produto pelo launcher, como produto próprio (`produto`): monta a
 # pasta do programa, cifra, assina e grava o pacote e o manifesto na pasta de publicação (a
 # pasta do Google Drive). Não envia nada à internet: o Google Drive para computador sincroniza
 # a pasta. O launcher já instalado passa a mostrar o produto; ele não precisa mudar.
@@ -10,7 +10,8 @@
 #
 # Antes: cargo build --release -p utsim-produto-app -p utsim-publicar
 # Notas da versão: a seção "## [prod-<versão>]" do CHANGELOG.md, se existir; senão, os itens
-# da seção "## [Não lançado]" que citam o UTSim Desenvolvimento de Produto.
+# da seção "## [Não lançado]" que citam o UTSim Produto (ou o nome antigo, UTSim
+# Desenvolvimento de Produto).
 
 set -eu
 
@@ -44,14 +45,14 @@ cp docs/manual/src/produto-app.md "$PASTA/produto/manual/"
 if grep -q "^## \[prod-$VERSAO\]" CHANGELOG.md; then
     bash scripts/notas-versao.sh "prod-$VERSAO" > "$PASTA/notas.md"
 else
-    awk '/^## \[/ { n++ } n == 1 && /^- / && /UTSim Desenvolvimento de Produto/ { print }' CHANGELOG.md > "$PASTA/notas.md"
+    awk '/^## \[/ { n++ } n == 1 && /^- / && /UTSim (Produto|Desenvolvimento de Produto)/ { print }' CHANGELOG.md > "$PASTA/notas.md"
 fi
 [ -s "$PASTA/notas.md" ] || echo "(sem notas)" > "$PASTA/notas.md"
 
 "$PUBLICAR" publicar \
     --saida "$SAIDA" \
     --produto produto \
-    --nome "UTSim Desenvolvimento de Produto" \
+    --nome "UTSim Produto" \
     --descricao "Desenvolvimento de produto da família UTSim" \
     --subtitulo "Desenvolvimento de produto" \
     --autor "UTSim" \

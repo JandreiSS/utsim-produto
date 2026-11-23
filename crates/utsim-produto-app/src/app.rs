@@ -50,6 +50,11 @@ pub struct App {
     /// O projeto como está no disco (para saber se mudou).
     salvo: Option<Projeto>,
     mudou_em: Option<Instant>,
+    /// Os estados gravados antes de cada mudança (Ctrl+Z) e os desfeitos (Ctrl+Y).
+    desfazer: Vec<Projeto>,
+    refazer: Vec<Projeto>,
+    /// A próxima gravação é a de um desfazer/refazer e não mexe nas pilhas.
+    sem_pilha: bool,
     pub mensagem: String,
     pub erro: bool,
     pub novo: Option<NovoProjeto>,
@@ -76,6 +81,8 @@ pub struct App {
 /// Quanto esperar depois da última mudança para gravar (cada gravação é um arquivo do
 /// diário: esperar uma pausa evita um por tecla).
 const ESPERA_GRAVAR: Duration = Duration::from_millis(1500);
+/// Quantos estados o Ctrl+Z guarda.
+const DESFAZER_MAX: usize = 50;
 /// De quanto em quanto tempo ler o que outras pessoas gravaram.
 const LER_OUTROS: Duration = Duration::from_secs(3);
 
@@ -102,6 +109,9 @@ impl App {
             projeto: None,
             salvo: None,
             mudou_em: None,
+            desfazer: Vec::new(),
+            refazer: Vec::new(),
+            sem_pilha: false,
             mensagem: String::new(),
             erro: false,
             novo: None,
@@ -305,6 +315,8 @@ impl App {
                 self.lido_em = Some(Instant::now());
                 self.salvo = Some(proj.clone());
                 self.projeto = Some(proj);
+                self.desfazer.clear();
+                self.refazer.clear();
                 self.pasta = Some(p.to_path_buf());
                 self.lembrar(p);
                 self.tela = Tela::Requisitos;
@@ -399,8 +411,17 @@ impl App {
         };
         match c.gravar(chave, &self.config.autor, proj, agora_ms()) {
             Ok(_) => {
-                self.salvo = Some(proj.clone());
+                let antes = self.salvo.replace(proj.clone());
                 self.mudou_em = None;
+                if !std::mem::take(&mut self.sem_pilha)
+                    && let Some(a) = antes
+                {
+                    self.desfazer.push(a);
+                    if self.desfazer.len() > DESFAZER_MAX {
+                        self.desfazer.remove(0);
+                    }
+                    self.refazer.clear();
+                }
             }
             Err(e) => self.falhar(e),
         }
@@ -434,6 +455,9 @@ impl App {
                 atual.renumerar_repetidos();
                 self.salvo = Some(novo);
                 self.projeto = Some(atual);
+                // O que outra pessoa gravou não se desfaz daqui.
+                self.desfazer.clear();
+                self.refazer.clear();
                 self.avisar(tx("dia-chegou"));
             }
             Ok(None) => {}
@@ -494,6 +518,43 @@ impl App {
                 None
             }
         }
+    }
+
+    /// Volta o projeto ao estado gravado antes da última mudança (Ctrl+Z). A volta também é
+    /// gravada, como qualquer mudança, e pode ser refeita (Ctrl+Y).
+    pub fn desfazer(&mut self) -> bool {
+        self.gravar_se_mudou();
+        let Some(antes) = self.desfazer.pop() else {
+            return false;
+        };
+        if let Some(agora) = self.projeto.replace(antes) {
+            self.refazer.push(agora);
+        }
+        self.depois_de_voltar("app-desfeito");
+        true
+    }
+
+    /// Refaz o que o último Ctrl+Z desfez.
+    pub fn refazer(&mut self) -> bool {
+        self.gravar_se_mudou();
+        let Some(depois) = self.refazer.pop() else {
+            return false;
+        };
+        if let Some(agora) = self.projeto.replace(depois) {
+            self.desfazer.push(agora);
+        }
+        self.depois_de_voltar("app-refeito");
+        true
+    }
+
+    fn depois_de_voltar(&mut self, aviso: &'static str) {
+        self.sem_pilha = true;
+        self.gravar_se_mudou();
+        self.sem_pilha = false;
+        // As seleções podem apontar para o que sumiu.
+        self.requisitos.sel = None;
+        self.estrutura.sel = None;
+        self.avisar(tx(aviso));
     }
 
     fn gravar_automatico(&mut self, ctx: &egui::Context) {
@@ -600,7 +661,25 @@ impl App {
     }
 
     fn barra_estado(&mut self, ui: &mut egui::Ui) {
+        let (mut desfazer, mut refazer) = (false, false);
         ui.horizontal(|ui| {
+            if self.projeto.is_some() {
+                desfazer = ui
+                    .add_enabled(
+                        !self.desfazer.is_empty(),
+                        egui::Button::new(tx("app-desfazer")).small(),
+                    )
+                    .on_hover_text(tx("app-desfazer_ajuda"))
+                    .clicked();
+                refazer = ui
+                    .add_enabled(
+                        !self.refazer.is_empty(),
+                        egui::Button::new(tx("app-refazer")).small(),
+                    )
+                    .on_hover_text(tx("app-refazer_ajuda"))
+                    .clicked();
+                ui.separator();
+            }
             if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
                 let gravado = self.salvo.as_ref() == Some(proj);
                 let nome = p.file_name().map_or_else(
@@ -630,6 +709,11 @@ impl App {
                 }
             }
         });
+        if desfazer {
+            self.desfazer();
+        } else if refazer {
+            self.refazer();
+        }
     }
 
     fn barra_lateral(&mut self, ui: &mut egui::Ui) {
@@ -728,6 +812,19 @@ impl App {
             self.gravar_se_mudou();
             if self.salvo == self.projeto {
                 self.avisar(tx("app-gravado_agora"));
+            }
+        }
+        // Ctrl+Z e Ctrl+Y valem para o projeto quando nada está sendo digitado (num campo de
+        // texto, o Ctrl+Z é o do campo).
+        if ctx.memory(|m| m.focused().is_none()) {
+            let refazer_y = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
+            let refazer_z = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+            let desfazer = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
+            if ctx.input_mut(|i| i.consume_shortcut(&refazer_z) || i.consume_shortcut(&refazer_y))
+            {
+                self.refazer();
+            } else if ctx.input_mut(|i| i.consume_shortcut(&desfazer)) {
+                self.desfazer();
             }
         }
         const TELAS: [(egui::Key, Tela); 9] = [

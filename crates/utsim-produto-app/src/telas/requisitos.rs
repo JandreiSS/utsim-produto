@@ -88,6 +88,7 @@ impl Estado {
             }
             return None;
         }
+        widgets::tecla_excluir(ui, self.sel, &mut self.confirmar_excluir);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(380.0);
@@ -124,7 +125,6 @@ impl Estado {
         let mut excluir = false;
         let mut novo_id_spec = false;
         let mut novo_id_verif = false;
-        let confirmando = self.confirmar_excluir == Some(id);
         let r = p.requisito_mut(id).expect("existe");
         let congelado = r.estado.congelado();
         ui.horizontal(|ui| {
@@ -134,6 +134,14 @@ impl Estado {
                 ui,
                 widgets::nome_estado(r.estado),
                 crate::visual::cor_estado(r.estado),
+            );
+            // Excluir fica à vista, no topo, e pede confirmação ali mesmo.
+            excluir = widgets::excluir(
+                ui,
+                &mut self.confirmar_excluir,
+                id,
+                tx("req-excluir"),
+                tx("req-confirmar_excluir"),
             );
         });
         if congelado {
@@ -294,7 +302,13 @@ impl Estado {
                 ui.label(RichText::new(tx("req-spec_vazio_ajuda")).small().weak());
             }
             if let Some(k) = tirar {
-                r.especificacoes.remove(k);
+                // As verificações dela passam a valer para o requisito como um todo.
+                let e = r.especificacoes.remove(k).id;
+                for v in &mut r.verificacoes {
+                    if v.especificacao == Some(e) {
+                        v.especificacao = None;
+                    }
+                }
             }
             if ui.button(format!("+ {}", tx("req-nova_spec"))).clicked() {
                 novo_id_spec = true;
@@ -415,28 +429,6 @@ impl Estado {
             });
         }
 
-        // Excluir fica no fim e pede confirmação.
-        ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            if confirmando {
-                ui.label(RichText::new(tx("req-confirmar_excluir")).color(crate::visual::VERMELHO));
-                if crate::visual::botao_cor(ui, tx("req-excluir"), crate::visual::VERMELHO, true)
-                    .clicked()
-                {
-                    excluir = true;
-                    self.confirmar_excluir = None;
-                }
-                if ui.button(tx("req-cancelar")).clicked() {
-                    self.confirmar_excluir = None;
-                }
-            } else if ui
-                .add(egui::Button::new(RichText::new(tx("req-excluir")).weak()).frame(false))
-                .on_hover_text(tx("req-excluir_ajuda"))
-                .clicked()
-            {
-                self.confirmar_excluir = Some(id);
-            }
-        });
 
         // Agora, com o requisito solto, as mudanças que pedem o projeto inteiro.
         if let Some(pai) = novo_pai
@@ -474,14 +466,9 @@ impl Estado {
             }
         }
         if excluir {
-            p.requisitos.retain(|r| r.id != id);
-            for r in &mut p.requisitos {
-                if r.pai == Some(id) {
-                    r.pai = None;
-                }
-            }
-            for m in &mut p.mudancas {
-                m.requisitos.retain(|r| *r != id);
+            let codigo = p.requisito(id).map(|r| r.codigo.clone()).unwrap_or_default();
+            if p.remover_requisito(id) {
+                msg = Some(Ok(fx("req-excluido", &[("codigo", sx(codigo))])));
             }
             self.sel = None;
         }
@@ -905,6 +892,13 @@ impl Estado {
                 self.sel = Some(id);
                 self.resumo.clear();
             }
+            resp.context_menu(|ui| {
+                if ui.button(tx("req-excluir")).clicked() {
+                    self.sel = Some(id);
+                    self.confirmar_excluir = Some(id);
+                    ui.close();
+                }
+            });
         }
         // O requisito sendo arrastado acompanha o ponteiro.
         if let (Some(a), Some(pos)) = (arrasto, ui.ctx().pointer_interact_pos())
