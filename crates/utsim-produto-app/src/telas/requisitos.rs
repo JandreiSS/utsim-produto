@@ -47,7 +47,7 @@ impl Estado {
                 egui::TextEdit::singleline(&mut self.novo_titulo).hint_text(tx("req-novo_dica")),
             );
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button(tx("req-adicionar")).clicked() || enter)
+            if (ui.button(widgets::mais(tx("req-adicionar"))).clicked() || enter)
                 && !self.novo_titulo.trim().is_empty()
             {
                 let id = p.novo_requisito(self.novo_tipo, self.novo_titulo.trim());
@@ -548,7 +548,9 @@ impl Estado {
                 [360.0, 22.0],
                 egui::TextEdit::singleline(&mut self.novo_pedido).hint_text(tx("pm-novo_dica")),
             );
-            if ui.button(tx("pm-abrir")).clicked() && !self.novo_pedido.trim().is_empty() {
+            if ui.button(widgets::mais(tx("pm-abrir"))).clicked()
+                && !self.novo_pedido.trim().is_empty()
+            {
                 let id = p.novo_pedido_mudanca(self.novo_pedido.trim(), autor, &hoje());
                 self.pedido_sel = Some(id);
                 self.novo_pedido.clear();

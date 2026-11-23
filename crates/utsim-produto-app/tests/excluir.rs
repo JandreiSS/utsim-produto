@@ -198,3 +198,51 @@ fn ctrl_z_no_campo_de_texto_nao_desfaz_o_projeto() {
     tecla(&mut app, &ctx, Key::Z, Modifiers::COMMAND);
     assert!(app.projeto.as_ref().unwrap().requisito(alvo).is_none());
 }
+
+/// O refazer atende pelos dois atalhos de costume, e o Ctrl+R grava uma revisão.
+#[test]
+fn ctrl_shift_z_refaz_e_ctrl_r_grava_revisao() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, ctx, pasta) = aberto(dir.path());
+    let alvo = app.projeto.as_ref().unwrap().requisitos[0].id;
+    app.projeto.as_mut().unwrap().remover_requisito(alvo);
+    app.gravar_se_mudou();
+    app.tela = Tela::Requisitos;
+    quadro(&mut app, &ctx, Vec::new());
+    tecla(&mut app, &ctx, Key::Z, Modifiers::COMMAND);
+    assert!(app.projeto.as_ref().unwrap().requisito(alvo).is_some());
+    tecla(
+        &mut app,
+        &ctx,
+        Key::Z,
+        Modifiers::COMMAND | Modifiers::SHIFT,
+    );
+    assert!(app.projeto.as_ref().unwrap().requisito(alvo).is_none());
+    assert!(no_disco(&pasta).requisito(alvo).is_none());
+    // As dicas dos botões citam os atalhos que valem.
+    assert!(tx("app-refazer_ajuda").contains("Ctrl+Y"));
+    assert!(tx("app-refazer_ajuda").contains("Ctrl+Shift+Z"));
+
+    assert!(utsim_produto_core::pasta::revisoes(&pasta).is_empty());
+    tecla(&mut app, &ctx, Key::R, Modifiers::COMMAND);
+    assert_eq!(utsim_produto_core::pasta::revisoes(&pasta), vec![1]);
+    assert!(tx("app-gravar_revisao_ajuda").contains("Ctrl+R"));
+}
+
+/// Excluir uma operação do roteiro: o botão no topo da operação, com confirmação.
+#[test]
+fn excluir_operacao_pelo_botao() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, ctx, _pasta) = aberto(dir.path());
+    let p = app.projeto.as_ref().unwrap();
+    let op = p.operacoes[0].clone();
+    let total = p.operacoes.len();
+    app.tela = Tela::Roteiros;
+    app.roteiros.item = Some(op.item);
+    quadro(&mut app, &ctx, Vec::new());
+    clicar_texto(&mut app, &ctx, tx("rot-excluir"));
+    assert!(achar(&mut app, &ctx, tx("rot-confirmar_excluir")).is_some());
+    assert_eq!(app.projeto.as_ref().unwrap().operacoes.len(), total);
+    clicar_texto(&mut app, &ctx, tx("rot-excluir"));
+    assert_eq!(app.projeto.as_ref().unwrap().operacoes.len(), total - 1);
+}

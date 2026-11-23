@@ -331,3 +331,33 @@ fn salvamento_automatico_desligado_grava_so_no_salvar() {
     assert!(terceiro.abrir(&pasta));
     assert!(terceiro.automatico);
 }
+
+/// A tela das fases mostra o caminho do portão em quatro passos, com as datas recolhidas.
+#[test]
+fn fases_mostram_o_caminho_do_portao() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = novo_app(dir.path());
+    let ctx = egui::Context::default();
+    app.tela = Tela::Fases;
+    textos(&mut app, &ctx);
+    let v = textos(&mut app, &ctx);
+    for chave in [
+        "fas-passo_entregas",
+        "fas-passo_checklist",
+        "fas-passo_aprovadores",
+        "fas-passo_decidir",
+        "req-mais_detalhes",
+        "rel-botao",
+    ] {
+        assert!(v.iter().any(|t| t == tx(chave)), "{chave}: {v:?}");
+    }
+    // As datas, trocar o modelo e excluir a fase ficam recolhidos em "Mais detalhes".
+    for chave in ["fas-inicio", "fas-trocar_modelo", "fas-remover_fase"] {
+        assert!(!v.iter().any(|t| t == tx(chave)), "{chave} à vista");
+    }
+    // Numa fase que ainda não começou, o portão diz que abre depois.
+    app.fases.sel = Some(2);
+    let v = textos(&mut app, &ctx);
+    assert!(v.iter().any(|t| t == tx("fas-portao_futuro")), "{v:?}");
+    assert!(!v.iter().any(|t| t == tx("fas-passo_decidir")));
+}

@@ -59,7 +59,9 @@ impl Estado {
                 [280.0, 22.0],
                 egui::TextEdit::singleline(&mut self.novo_nome).hint_text(tx("est-novo_dica")),
             );
-            if ui.button(tx("est-adicionar")).clicked() && !self.novo_nome.trim().is_empty() {
+            if ui.button(widgets::mais(tx("est-adicionar"))).clicked()
+                && !self.novo_nome.trim().is_empty()
+            {
                 let id = p.novo_item(self.novo_nome.trim(), self.novo_tipo);
                 // Um item novo entra como componente do item escolhido.
                 if let Some(s) = self.sel
@@ -138,13 +140,10 @@ impl Estado {
                 .num_columns(2)
                 .spacing([10.0, 6.0])
                 .show(ui, |ui| {
-                    ui.label(tx("est-codigo"));
-                    ui.add_sized([120.0, 22.0], egui::TextEdit::singleline(&mut it.codigo));
-                    ui.end_row();
-                    ui.label(tx("est-nome"));
+                    widgets::rotulo(ui, tx("est-nome"), tx("est-nome_ajuda"));
                     ui.add_sized([300.0, 22.0], egui::TextEdit::singleline(&mut it.nome));
                     ui.end_row();
-                    ui.label(tx("est-tipo"));
+                    widgets::rotulo(ui, tx("est-tipo"), tx("est-tipo_ajuda"));
                     escolha(
                         ui,
                         "tipo_item",
@@ -153,22 +152,35 @@ impl Estado {
                         widgets::nome_tipo_item,
                     );
                     ui.end_row();
-                    ui.label(tx("est-unidade"));
+                    widgets::rotulo(ui, tx("est-unidade"), tx("est-unidade_ajuda"));
                     ui.add_sized([60.0, 22.0], egui::TextEdit::singleline(&mut it.unidade));
                     ui.end_row();
-                    ui.label(tx("est-cor"));
-                    let mut c = it.cor.clone().unwrap_or_default();
-                    if ui
-                        .add(
-                            egui::TextEdit::singleline(&mut c)
-                                .hint_text("#rrggbb")
-                                .desired_width(90.0),
-                        )
-                        .changed()
-                    {
-                        it.cor = (!c.trim().is_empty()).then(|| c.trim().to_string());
-                    }
-                    ui.end_row();
+                });
+            // O que se usa menos: o código e a cor na simulação 3D.
+            egui::CollapsingHeader::new(RichText::new(tx("req-mais_detalhes")).strong())
+                .id_salt(("item_mais", id))
+                .show(ui, |ui| {
+                    egui::Grid::new("item_mais")
+                        .num_columns(2)
+                        .spacing([10.0, 6.0])
+                        .show(ui, |ui| {
+                            widgets::rotulo(ui, tx("est-codigo"), tx("est-codigo_ajuda"));
+                            ui.add_sized([120.0, 22.0], egui::TextEdit::singleline(&mut it.codigo));
+                            ui.end_row();
+                            widgets::rotulo(ui, tx("est-cor"), tx("est-cor_ajuda"));
+                            let mut c = it.cor.clone().unwrap_or_default();
+                            if ui
+                                .add(
+                                    egui::TextEdit::singleline(&mut c)
+                                        .hint_text("#rrggbb")
+                                        .desired_width(90.0),
+                                )
+                                .changed()
+                            {
+                                it.cor = (!c.trim().is_empty()).then(|| c.trim().to_string());
+                            }
+                            ui.end_row();
+                        });
                 });
             ui.add_space(8.0);
             widgets::secao(ui, tx("est-componentes"));
@@ -256,7 +268,7 @@ impl Estado {
                     .speed(0.1)
                     .range(0.0001..=f64::MAX),
             );
-            if ui.button(tx("est-por_componente")).clicked()
+            if ui.button(widgets::mais(tx("est-por_componente"))).clicked()
                 && let Some(c) = self.comp
             {
                 match p.adicionar_componente(id, c, self.comp_qtd) {
@@ -296,7 +308,7 @@ impl Estado {
             );
             let pode = !produtos.is_empty() && !self.nova_variante.trim().is_empty();
             if ui
-                .add_enabled(pode, egui::Button::new(tx("var-adicionar")))
+                .add_enabled(pode, egui::Button::new(widgets::mais(tx("var-adicionar"))))
                 .clicked()
             {
                 p.nova_variante(self.nova_variante.trim(), produtos[0]);
@@ -411,7 +423,7 @@ impl Estado {
                         v.trocas.remove(k);
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(tx("var-nova_troca")).clicked()
+                        if ui.button(widgets::mais(tx("var-nova_troca"))).clicked()
                             && let Some(c) =
                                 copia.item(v.produto).and_then(|i| i.componentes.first())
                         {
@@ -420,7 +432,7 @@ impl Estado {
                                 para: None,
                             });
                         }
-                        if ui.button(tx("var-novo_extra")).clicked()
+                        if ui.button(widgets::mais(tx("var-novo_extra"))).clicked()
                             && let Some(i) =
                                 copia.itens.iter().find(|i| i.tipo != TipoItem::Produto)
                         {

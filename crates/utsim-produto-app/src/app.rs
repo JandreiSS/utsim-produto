@@ -1137,7 +1137,8 @@ impl App {
         });
     }
 
-    /// Os atalhos: Ctrl+S salva, Ctrl+Shift+S é o "Salvar como", Ctrl+1 a Ctrl+9
+    /// Os atalhos: Ctrl+S salva, Ctrl+Shift+S é o "Salvar como", Ctrl+R grava uma revisão,
+    /// Ctrl+Z desfaz, Ctrl+Y ou Ctrl+Shift+Z refaz, Ctrl+1 a Ctrl+9
     /// trocam de tela na ordem da barra lateral.
     fn atalhos(&mut self, ctx: &egui::Context) {
         if self.projeto.is_none() {
@@ -1146,7 +1147,10 @@ impl App {
         use egui::{Key, KeyboardShortcut, Modifiers};
         let como = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
         let gravar = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-        if ctx.input_mut(|i| i.consume_shortcut(&como)) {
+        let revisao = KeyboardShortcut::new(Modifiers::COMMAND, Key::R);
+        if ctx.input_mut(|i| i.consume_shortcut(&revisao)) {
+            self.gravar_revisao();
+        } else if ctx.input_mut(|i| i.consume_shortcut(&como)) {
             self.salvar_como();
         } else if ctx.input_mut(|i| i.consume_shortcut(&gravar)) {
             self.salvar();

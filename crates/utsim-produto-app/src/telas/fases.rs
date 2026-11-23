@@ -85,30 +85,6 @@ impl Estado {
                 let nome = fx("fas-fase_n", &[("n", ((m.fases.len() + 1) as i64).into())]);
                 self.sel = Some(m.nova_fase(&nome));
             }
-            if pode_trocar {
-                ui.separator();
-                ui.label(RichText::new(tx("fas-trocar_modelo")).weak());
-                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
-                    ui,
-                    tx("fas-usar_padrao"),
-                    tx("fas-trocar_modelo_aviso"),
-                    "usar_padrao",
-                ) {
-                    *m = crate::app::fases_padrao();
-                    self.sel = None;
-                }
-                let aviso_apqp =
-                    format!("{} {}", tx("fas-apqp_ajuda"), tx("fas-trocar_modelo_aviso"));
-                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
-                    ui,
-                    tx("fas-usar_apqp"),
-                    &aviso_apqp,
-                    "usar_apqp",
-                ) {
-                    *m = crate::app::fases_apqp();
-                    self.sel = None;
-                }
-            }
             ui.separator();
             ui.label(RichText::new(tx("fas-dica_arrastar")).weak().small());
         });
@@ -185,6 +161,7 @@ impl Estado {
         };
         let selos = std::mem::take(&mut self.selos);
         let mut remover = false;
+        let mut trocar: Option<ModeloFases> = None;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_max_width(700.0);
@@ -199,26 +176,23 @@ impl Estado {
                         .num_columns(2)
                         .spacing([10.0, 6.0])
                         .show(ui, |ui| {
-                            ui.label(tx("fas-nome"));
+                            widgets::rotulo(ui, tx("fas-nome"), tx("fas-nome_ajuda"));
                             ui.add_sized([260.0, 22.0], egui::TextEdit::singleline(&mut f.nome));
                             ui.end_row();
-                            ui.label(tx("fas-objetivo"));
+                            widgets::rotulo(ui, tx("fas-objetivo"), tx("fas-objetivo_ajuda"));
                             ui.add_sized(
                                 [420.0, 22.0],
                                 egui::TextEdit::singleline(&mut f.objetivo),
                             );
                             ui.end_row();
-                            ui.label(tx("fas-inicio"));
-                            widgets::campo_data(ui, &mut f.inicio_previsto);
-                            ui.end_row();
-                            ui.label(tx("fas-fim"));
-                            let inicio = f.inicio_previsto.clone();
-                            widgets::campo_data_desde(ui, &mut f.fim_previsto, Some(&inicio));
-                            ui.end_row();
                         });
 
-                    ui.add_space(8.0);
-                    widgets::secao(ui, tx("fas-entregas"));
+                    widgets::passo(
+                        ui,
+                        1,
+                        tx("fas-passo_entregas"),
+                        tx("fas-passo_entregas_ajuda"),
+                    );
                     let mut tirar = None;
                     egui::Grid::new("entregas")
                         .striped(false)
@@ -272,12 +246,16 @@ impl Estado {
                     if let Some(k) = tirar {
                         f.entregas.remove(k);
                     }
-                    if ui.button(tx("fas-nova_entrega")).clicked() {
+                    if ui.button(widgets::mais(tx("fas-nova_entrega"))).clicked() {
                         f.entregas.push(Entrega::default());
                     }
 
-                    ui.add_space(8.0);
-                    widgets::secao(ui, tx("fas-checklist"));
+                    widgets::passo(
+                        ui,
+                        2,
+                        tx("fas-passo_checklist"),
+                        tx("fas-passo_checklist_ajuda"),
+                    );
                     let mut tirar = None;
                     for (k, c) in f.checklist.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
@@ -296,12 +274,16 @@ impl Estado {
                     if let Some(k) = tirar {
                         f.checklist.remove(k);
                     }
-                    if ui.button(tx("fas-novo_item")).clicked() {
+                    if ui.button(widgets::mais(tx("fas-novo_item"))).clicked() {
                         f.checklist.push(ItemChecklist::default());
                     }
 
-                    ui.add_space(8.0);
-                    widgets::secao(ui, tx("fas-aprovadores"));
+                    widgets::passo(
+                        ui,
+                        3,
+                        tx("fas-passo_aprovadores"),
+                        tx("fas-passo_aprovadores_ajuda"),
+                    );
                     let mut tirar = None;
                     for (k, a) in f.aprovadores.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
@@ -341,27 +323,72 @@ impl Estado {
                     if let Some(k) = tirar {
                         f.aprovadores.remove(k);
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button(tx("fas-novo_aprovador")).clicked() {
-                            f.aprovadores.push(Aprovador::default());
-                        }
-                        if ui
-                            .button(tx("rel-botao"))
-                            .on_hover_text(tx("rel-botao_ajuda"))
-                            .clicked()
-                        {
-                            self.relatorio = Some(i);
-                        }
-                        if i > atual
-                            && utsim_ui_tema::campos::botao_confirmado(
-                                ui,
-                                tx("fas-remover_fase"),
-                                ("remover_fase", i),
-                            )
-                        {
-                            remover = true;
-                        }
-                    });
+                    if ui.button(widgets::mais(tx("fas-novo_aprovador"))).clicked() {
+                        f.aprovadores.push(Aprovador::default());
+                    }
+
+                    // O que se usa menos: as datas, trocar o modelo e excluir a fase.
+                    ui.add_space(10.0);
+                    egui::CollapsingHeader::new(RichText::new(tx("req-mais_detalhes")).strong())
+                        .id_salt(("fase_mais", i))
+                        .show(ui, |ui| {
+                            egui::Grid::new("fase_datas")
+                                .num_columns(2)
+                                .spacing([10.0, 6.0])
+                                .show(ui, |ui| {
+                                    widgets::rotulo(ui, tx("fas-inicio"), tx("fas-datas_ajuda"));
+                                    widgets::campo_data(ui, &mut f.inicio_previsto);
+                                    ui.end_row();
+                                    widgets::rotulo(ui, tx("fas-fim"), tx("fas-datas_ajuda"));
+                                    let inicio = f.inicio_previsto.clone();
+                                    widgets::campo_data_desde(
+                                        ui,
+                                        &mut f.fim_previsto,
+                                        Some(&inicio),
+                                    );
+                                    ui.end_row();
+                                });
+                            if pode_trocar {
+                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(tx("fas-trocar_modelo")).weak());
+                                    if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                                        ui,
+                                        tx("fas-usar_padrao"),
+                                        tx("fas-trocar_modelo_aviso"),
+                                        "usar_padrao",
+                                    ) {
+                                        trocar = Some(crate::app::fases_padrao());
+                                    }
+                                    let aviso_apqp = format!(
+                                        "{} {}",
+                                        tx("fas-apqp_ajuda"),
+                                        tx("fas-trocar_modelo_aviso")
+                                    );
+                                    if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                                        ui,
+                                        tx("fas-usar_apqp"),
+                                        &aviso_apqp,
+                                        "usar_apqp",
+                                    ) {
+                                        trocar = Some(crate::app::fases_apqp());
+                                    }
+                                });
+                            }
+                            ui.add_space(6.0);
+                            if i > atual {
+                                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                                    ui,
+                                    tx("fas-remover_fase"),
+                                    tx("fas-remover_fase_aviso"),
+                                    ("remover_fase", i),
+                                ) {
+                                    remover = true;
+                                }
+                            } else {
+                                ui.label(RichText::new(tx("fas-remover_fase_nao")).small().weak());
+                            }
+                        });
                 }
             });
             ui.add_space(18.0);
@@ -370,7 +397,12 @@ impl Estado {
                     egui::Frame::group(ui.style())
                         .stroke(Stroke::new(1.5, COR_APP))
                         .show(ui, |ui| {
-                            ui.strong(tx("fas-portao"));
+                            widgets::passo(
+                                ui,
+                                4,
+                                tx("fas-passo_decidir"),
+                                tx("fas-passo_decidir_ajuda"),
+                            );
                             if pend.is_empty() {
                                 ui.colored_label(VERDE, tx("fas-sem_pendencias"));
                             } else {
@@ -395,7 +427,7 @@ impl Estado {
                             ui.add_sized(
                                 [520.0, 22.0],
                                 egui::TextEdit::singleline(&mut self.justificativa)
-                                    .hint_text(tx("fas-justificativa")),
+                                    .hint_text(tx("fas-justificativa_dica")),
                             );
                             ui.add_space(4.0);
                             // A decisão: um botão colorido por saída do portão.
@@ -415,7 +447,7 @@ impl Estado {
                                         pode,
                                     );
                                     let r = if pode {
-                                        r
+                                        r.on_hover_text(widgets::ajuda_decisao(d))
                                     } else {
                                         r.on_hover_text(tx("fas-seguir_bloqueado"))
                                     };
@@ -474,9 +506,31 @@ impl Estado {
                                 }
                             }
                         });
+                } else {
+                    ui.label(
+                        RichText::new(if i < atual || encerrado {
+                            tx("fas-portao_passado")
+                        } else {
+                            tx("fas-portao_futuro")
+                        })
+                        .weak(),
+                    );
+                }
+                ui.add_space(8.0);
+                if ui
+                    .button(tx("rel-botao"))
+                    .on_hover_text(tx("rel-botao_ajuda"))
+                    .clicked()
+                {
+                    self.relatorio = Some(i);
                 }
             });
         });
+        if let Some(novo) = trocar {
+            p.fases = novo;
+            self.sel = None;
+            return msg;
+        }
         if remover {
             match p.fases.remover(i) {
                 Ok(f) => msg = Some(Ok(fx("fas-removida", &[("nome", sx(f.nome))]))),

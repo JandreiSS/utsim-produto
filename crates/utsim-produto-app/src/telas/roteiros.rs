@@ -15,6 +15,8 @@ pub struct Estado {
     pub aguardando: Vec<Id>,
     /// O pedido de abrir a Qualidade: a característica e o nó (o app tira e pede).
     pub pedir: Option<(Id, String)>,
+    /// A operação com a exclusão pedida, à espera da confirmação.
+    confirmar_excluir: Option<Id>,
 }
 
 impl Estado {
@@ -49,7 +51,7 @@ impl Estado {
                         );
                     }
                 });
-            if ui.button(tx("rot-nova_operacao")).clicked() {
+            if ui.button(widgets::mais(tx("rot-nova_operacao"))).clicked() {
                 let n = p.roteiro(item).len() + 1;
                 p.nova_operacao(
                     item,
@@ -86,11 +88,25 @@ impl Estado {
             };
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.push_id(("op", id), |ui| {
+                    ui.set_width(640.0);
+                    // O título da operação e, à direita, o Excluir, como nas outras telas.
+                    ui.horizontal(|ui| {
+                        ui.strong(format!("{} · {}", o.sequencia, o.nome));
+                        if widgets::excluir(
+                            ui,
+                            &mut self.confirmar_excluir,
+                            id,
+                            tx("rot-excluir"),
+                            tx("rot-confirmar_excluir"),
+                        ) {
+                            remover = Some(id);
+                        }
+                    });
                     egui::Grid::new("op")
                         .num_columns(2)
                         .spacing([10.0, 6.0])
                         .show(ui, |ui| {
-                            ui.label(tx("rot-sequencia"));
+                            widgets::rotulo(ui, tx("rot-sequencia"), tx("rot-sequencia_ajuda"));
                             ui.horizontal(|ui| {
                                 ui.add(egui::DragValue::new(&mut o.sequencia).range(0..=99_999));
                                 ui.label(tx("rot-nome"));
@@ -100,21 +116,25 @@ impl Estado {
                                 );
                             });
                             ui.end_row();
-                            ui.label(tx("rot-recurso"));
+                            widgets::rotulo(ui, tx("rot-recurso"), tx("rot-recurso_ajuda"));
                             ui.horizontal(|ui| {
                                 ui.add_sized(
                                     [180.0, 22.0],
                                     egui::TextEdit::singleline(&mut o.recurso)
                                         .hint_text(tx("rot-recurso_dica")),
                                 );
-                                ui.label(tx("rot-capacidade"));
+                                widgets::rotulo(
+                                    ui,
+                                    tx("rot-capacidade"),
+                                    tx("rot-capacidade_ajuda"),
+                                );
                                 ui.add(egui::DragValue::new(&mut o.capacidade).range(1..=1000));
                             });
                             ui.end_row();
-                            ui.label(tx("rot-tempo"));
+                            widgets::rotulo(ui, tx("rot-tempo"), tx("rot-tempo_ajuda"));
                             distribuicao(ui, "tempo", &mut o.tempo);
                             ui.end_row();
-                            ui.label(tx("rot-setup"));
+                            widgets::rotulo(ui, tx("rot-setup"), tx("rot-setup_ajuda"));
                             ui.horizontal(|ui| {
                                 let mut tem = o.setup.is_some();
                                 if ui.checkbox(&mut tem, "").changed() {
@@ -151,13 +171,6 @@ impl Estado {
                                 }
                             });
                     }
-                    if utsim_ui_tema::campos::botao_confirmado(
-                        ui,
-                        tx("rot-excluir"),
-                        ("operacao", id),
-                    ) {
-                        remover = Some(id);
-                    }
                 });
             });
             ui.add_space(4.0);
@@ -170,7 +183,7 @@ impl Estado {
     pub fn caracteristicas(&mut self, ui: &mut Ui, p: &mut Projeto) -> super::Msg {
         let msg = None;
         titulo(ui, tx("car-titulo"), tx("car-explicacao"));
-        if ui.button(tx("car-nova")).clicked() {
+        if ui.button(widgets::mais(tx("car-nova"))).clicked() {
             let n = p.caracteristicas.len() + 1;
             p.nova_caracteristica(&format!("c{n}"), 0.0, None, None);
         }
@@ -231,7 +244,21 @@ impl Estado {
                     "",
                     "",
                 ] {
-                    ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
+                    let r = ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
+                    // Cada coluna diz o que é ao passar o ponteiro.
+                    let ajuda = match h {
+                        "car-nominal" => "car-nominal_ajuda",
+                        "car-lie" => "car-lie_ajuda",
+                        "car-lse" => "car-lse_ajuda",
+                        "car-classe" => "car-classe_ajuda",
+                        "car-operacao" => "car-operacao_ajuda",
+                        "car-desvio" => "car-desvio_ajuda",
+                        "car-cpk" => "car-cpk_coluna_ajuda",
+                        _ => "",
+                    };
+                    if !ajuda.is_empty() {
+                        r.on_hover_text(tx(ajuda));
+                    }
                 }
                 ui.end_row();
                 for (k, c) in p.caracteristicas.iter_mut().enumerate() {

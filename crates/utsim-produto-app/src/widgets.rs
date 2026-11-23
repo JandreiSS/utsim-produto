@@ -76,6 +76,44 @@ pub fn nome_decisao(d: Decisao) -> &'static str {
     })
 }
 
+/// O que cada decisão de portão faz, para a ajuda do botão.
+pub fn ajuda_decisao(d: Decisao) -> &'static str {
+    tx(match d {
+        Decisao::Seguir => "decisao-seguir_ajuda",
+        Decisao::Segurar => "decisao-segurar_ajuda",
+        Decisao::Voltar => "decisao-voltar_ajuda",
+        Decisao::Parar => "decisao-parar_ajuda",
+        Decisao::Reabrir => "decisao-reabrir_ajuda",
+    })
+}
+
+/// O rótulo de um campo, discreto, com a ajuda curta ao passar o ponteiro. É o mesmo em
+/// todas as telas.
+pub fn rotulo(ui: &mut Ui, texto: &str, ajuda: &str) -> egui::Response {
+    ui.label(RichText::new(texto).weak()).on_hover_text(ajuda)
+}
+
+/// O título de um passo numerado (o caminho de um portão), com uma linha dizendo o que fazer.
+pub fn passo(ui: &mut Ui, n: usize, titulo: &str, ajuda: &str) {
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(n.to_string())
+                .strong()
+                .color(crate::COR_APP)
+                .size(16.0),
+        );
+        ui.strong(titulo);
+    });
+    ui.label(RichText::new(ajuda).small().weak());
+    ui.add_space(2.0);
+}
+
+/// O texto de um botão que cria alguma coisa: sempre com "+" na frente.
+pub fn mais(texto: &str) -> String {
+    format!("+ {texto}")
+}
+
 pub fn nome_tipo_item(t: TipoItem) -> &'static str {
     tx(match t {
         TipoItem::Produto => "item-produto",
