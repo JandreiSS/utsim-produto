@@ -116,7 +116,11 @@ fn excluir_requisito_pelo_botao_e_desfazer() {
     assert_eq!(p.requisitos.len(), total - 1);
     assert!(p.requisito(alvo).is_none());
     for f in &filhos {
-        assert_eq!(p.requisito(*f).unwrap().pai, None, "os filhos sobem para o topo");
+        assert_eq!(
+            p.requisito(*f).unwrap().pai,
+            None,
+            "os filhos sobem para o topo"
+        );
     }
     assert!(p.qfd.necessidades.iter().all(|n| n.requisito != Some(alvo)));
     assert!(app.mensagem.contains("Ctrl+Z"), "{}", app.mensagem);
@@ -167,7 +171,11 @@ fn excluir_item_da_estrutura_e_desfazer() {
     clicar_texto(&mut app, &ctx, tx("est-excluir"));
     let p = app.projeto.as_ref().unwrap();
     assert!(p.item(alvo).is_none());
-    assert!(p.itens.iter().all(|i| i.componentes.iter().all(|c| c.item != alvo)));
+    assert!(
+        p.itens
+            .iter()
+            .all(|i| i.componentes.iter().all(|c| c.item != alvo))
+    );
     app.gravar_se_mudou();
     assert!(no_disco(&pasta).item(alvo).is_none());
     tecla(&mut app, &ctx, Key::Z, Modifiers::COMMAND);

@@ -7,7 +7,10 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../assets/icone/familia/produto.ico");
         res.set("ProductName", "UTSim Produto");
-        res.set("FileDescription", "UTSim Produto: requisitos, fases e modelagem do produto, da família UTSim");
+        res.set(
+            "FileDescription",
+            "UTSim Produto: requisitos, fases e modelagem do produto, da família UTSim",
+        );
         res.set("LegalCopyright", "© 2026 Jandrei");
         if let Err(e) = res.compile() {
             println!("cargo:warning=não foi possível embutir o ícone: {e}");

@@ -820,8 +820,7 @@ impl App {
             let refazer_y = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
             let refazer_z = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
             let desfazer = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
-            if ctx.input_mut(|i| i.consume_shortcut(&refazer_z) || i.consume_shortcut(&refazer_y))
-            {
+            if ctx.input_mut(|i| i.consume_shortcut(&refazer_z) || i.consume_shortcut(&refazer_y)) {
                 self.refazer();
             } else if ctx.input_mut(|i| i.consume_shortcut(&desfazer)) {
                 self.desfazer();

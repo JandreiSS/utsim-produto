@@ -540,14 +540,21 @@ fn excluir_limpa_as_referencias() {
     let t = p.novo_requisito(TipoRequisito::Tecnico, "Massa < 12 kg");
     p.definir_pai(t, Some(a)).unwrap();
     let ped = p.novo_pedido_mudanca("Mudar a massa", "Ana", "2026-11-19");
-    p.mudancas.iter_mut().find(|m| m.id == ped).unwrap().requisitos = vec![a, t];
+    p.mudancas
+        .iter_mut()
+        .find(|m| m.id == ped)
+        .unwrap()
+        .requisitos = vec![a, t];
     p.qfd.adicionar_necessidade("Leve", 4, Some(a));
-    p.requisito_mut(t).unwrap().especificacoes.push(Especificacao {
-        id: 9001,
-        item: Some(quadro),
-        caracteristica: Some(car),
-        ..Default::default()
-    });
+    p.requisito_mut(t)
+        .unwrap()
+        .especificacoes
+        .push(Especificacao {
+            id: 9001,
+            item: Some(quadro),
+            caracteristica: Some(car),
+            ..Default::default()
+        });
     assert!(p.remover_requisito(a));
     assert!(!p.remover_requisito(a), "a segunda vez não acha nada");
     assert!(p.requisito(a).is_none());
@@ -558,7 +565,10 @@ fn excluir_limpa_as_referencias() {
     // Característica: a especificação fica sem ela.
     p.remover_caracteristica(car);
     assert!(p.caracteristicas.is_empty());
-    assert_eq!(p.requisito(t).unwrap().especificacoes[0].caracteristica, None);
+    assert_eq!(
+        p.requisito(t).unwrap().especificacoes[0].caracteristica,
+        None
+    );
 
     // Variante: as operações perdem o tempo dela.
     p.operacoes[0].tempos_variante.push((v26, Dist::Const(7.0)));
@@ -568,7 +578,11 @@ fn excluir_limpa_as_referencias() {
 
     // Operação: as características dela ficam sem operação.
     let c2 = p.nova_caracteristica("diâmetro", 30.0, None, None);
-    p.caracteristicas.iter_mut().find(|c| c.id == c2).unwrap().operacao = Some(solda);
+    p.caracteristicas
+        .iter_mut()
+        .find(|c| c.id == c2)
+        .unwrap()
+        .operacao = Some(solda);
     p.remover_operacao(solda);
     assert!(p.operacoes.iter().all(|o| o.id != solda));
     assert_eq!(p.caracteristicas[0].operacao, None);

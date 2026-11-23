@@ -429,7 +429,6 @@ impl Estado {
             });
         }
 
-
         // Agora, com o requisito solto, as mudanças que pedem o projeto inteiro.
         if let Some(pai) = novo_pai
             && let Err(e) = p.definir_pai(id, pai)
@@ -466,7 +465,10 @@ impl Estado {
             }
         }
         if excluir {
-            let codigo = p.requisito(id).map(|r| r.codigo.clone()).unwrap_or_default();
+            let codigo = p
+                .requisito(id)
+                .map(|r| r.codigo.clone())
+                .unwrap_or_default();
             if p.remover_requisito(id) {
                 msg = Some(Ok(fx("req-excluido", &[("codigo", sx(codigo))])));
             }
