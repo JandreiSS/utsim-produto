@@ -13,6 +13,9 @@ pub struct Config {
     pub recentes: Vec<String>,
     #[serde(default)]
     pub idioma: Option<String>,
+    /// As pastas dos projetos com o salvamento automático desligado (o padrão é ligado).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sem_automatico: Vec<String>,
 }
 
 /// `%APPDATA%/UTSim/produto.json` (ou `~/.config/UTSim/produto.json`).

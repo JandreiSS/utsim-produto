@@ -15,6 +15,8 @@ use crate::widgets::titulo;
 
 #[derive(Default)]
 pub struct Estado {
+    /// A tela pede para ir a outra (o que falta para simular).
+    pub ir_para: Option<crate::app::Tela>,
     pub existente: String,
     pub avisos: Vec<Mensagem>,
 }
@@ -35,8 +37,19 @@ impl Estado {
         let mut cfg = antes.clone();
         match p.linha() {
             Err(e) => {
-                ui.colored_label(Color32::from_rgb(250, 204, 89), erro(&e));
-                return None;
+                // Ainda não há linha: diz o que falta e leva até lá.
+                match crate::visual::estado_vazio(
+                    ui,
+                    utsim_ui_tema::abertura::Simbolo::Continuar,
+                    tx("sim-falta_titulo"),
+                    &erro(&e),
+                    &[tx("app-estrutura"), tx("app-roteiros")],
+                ) {
+                    Some(0) => self.ir_para = Some(crate::app::Tela::Estrutura),
+                    Some(1) => self.ir_para = Some(crate::app::Tela::Roteiros),
+                    _ => {}
+                }
+                return msg;
             }
             Ok(l) => {
                 diagrama(ui, &l, cfg.intervalo);

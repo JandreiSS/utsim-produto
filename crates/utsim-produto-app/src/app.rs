@@ -9,6 +9,7 @@ use utsim_produto_core::diario::{self, Compartilhado};
 use utsim_produto_core::{ModeloFases, Projeto, pasta};
 use utsim_ui_tema::abertura::{Abertura, Acao, Escolha, Onde, Recente, Rotulos, Simbolo};
 use utsim_ui_tema::arquivos::{self, Textos, Tipo};
+use utsim_ui_tema::documento::{self, Evento, Guarda, Pedido};
 
 use crate::config::{self, Config};
 use crate::telas;
@@ -18,6 +19,8 @@ use crate::{COR_APP, ICONE, TITULO};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tela {
     Inicio,
+    /// Os passos de quem monta um projeto, com o que já tem e o que falta.
+    Visao,
     Requisitos,
     Rastreabilidade,
     Mudancas,
@@ -31,13 +34,20 @@ pub enum Tela {
     Diario,
 }
 
-/// A janela "novo projeto".
+/// A janela "Salvar": o nome do produto e onde criar a pasta do projeto.
 #[derive(Clone, Debug, Default)]
 pub struct NovoProjeto {
     pub nome: String,
     pub pasta: String,
-    /// Começar com o modelo de fases APQP em vez do padrão.
-    pub apqp: bool,
+}
+
+/// O que espera a resposta de "Salvar / Não salvar / Cancelar".
+#[derive(Clone, Debug, PartialEq)]
+pub enum Depois {
+    /// Começar um projeto em branco.
+    Novo,
+    /// Abrir o projeto da pasta.
+    Abrir(PathBuf),
 }
 
 pub struct App {
@@ -58,6 +68,19 @@ pub struct App {
     pub mensagem: String,
     pub erro: bool,
     pub novo: Option<NovoProjeto>,
+    /// Segura o fechar, o novo e o abrir enquanto o projeto nunca foi salvo.
+    pub guarda: Guarda<Depois>,
+    /// O projeto em branco de quando se começou sem pasta: diferente dele, há o que salvar.
+    branco: Option<Projeto>,
+    /// O título posto na janela por último.
+    titulo_janela: String,
+    /// A chave "Salvamento automático": ligada, cada mudança vai para a pasta sozinha;
+    /// desligada, só no Salvar. Guardada por projeto na configuração.
+    pub automatico: bool,
+    /// Com a chave desligada: há mudanças que ainda não foram para a pasta.
+    por_gravar: bool,
+    /// O salvar que a pergunta do "não salvo" esperava terminou: fechar a janela.
+    fechar: bool,
     pub requisitos: telas::requisitos::Estado,
     pub fases: telas::fases::Estado,
     pub qfd: telas::qfd::Estado,
@@ -101,7 +124,7 @@ impl App {
         {
             utsim_idiomas::definir(i);
         }
-        App {
+        let mut app = App {
             config,
             arquivo_config,
             tela: Tela::Inicio,
@@ -115,6 +138,12 @@ impl App {
             mensagem: String::new(),
             erro: false,
             novo: None,
+            guarda: Guarda::default(),
+            branco: None,
+            titulo_janela: String::new(),
+            automatico: false,
+            por_gravar: false,
+            fechar: false,
             requisitos: Default::default(),
             fases: Default::default(),
             qfd: Default::default(),
@@ -127,6 +156,205 @@ impl App {
             selos: Vec::new(),
             lido_em: None,
             aguardando: Vec::new(),
+        };
+        // Sem nome guardado, vale o do usuário do sistema (dá para trocar no Início).
+        if app.config.autor.trim().is_empty() {
+            app.config.autor = std::env::var("USERNAME")
+                .or_else(|_| std::env::var("USER"))
+                .unwrap_or_default();
+        }
+        // O app abre num projeto em branco: dá para montar e salvar depois.
+        app.novo_em_branco();
+        app
+    }
+
+    /// Começa um projeto em branco, sem pasta (o que estava aberto sai da tela).
+    pub fn novo_em_branco(&mut self) {
+        self.gravar_se_mudou();
+        let p = Projeto::novo("", fases_padrao());
+        self.branco = Some(p.clone());
+        self.salvo = Some(p.clone());
+        self.projeto = Some(p);
+        self.pasta = None;
+        self.compartilhado = None;
+        self.automatico = false;
+        self.por_gravar = false;
+        self.selos.clear();
+        self.aguardando.clear();
+        self.desfazer.clear();
+        self.refazer.clear();
+        self.requisitos = Default::default();
+        self.estrutura = Default::default();
+        self.roteiros = Default::default();
+        self.fases = Default::default();
+        self.tela = Tela::Visao;
+        self.mensagem.clear();
+    }
+
+    /// O projeto nunca foi salvo e já tem alguma coisa: fechar agora perderia o trabalho.
+    pub fn nao_salvo(&self) -> bool {
+        match self.pasta {
+            None => self.projeto.is_some() && self.projeto != self.branco,
+            // Com pasta, só fica algo por salvar com o salvamento automático desligado.
+            Some(_) => self.por_gravar || (!self.automatico && self.projeto != self.salvo),
+        }
+    }
+
+    /// Liga ou desliga o salvamento automático. Num projeto nunca salvo, ligar abre o Salvar
+    /// (para pedir nome e pasta). A escolha fica guardada para este projeto.
+    pub fn definir_automatico(&mut self, ligado: bool) {
+        let Some(pasta) = self.pasta.clone() else {
+            if ligado {
+                self.salvar();
+            }
+            return;
+        };
+        self.automatico = ligado;
+        let chave = pasta.display().to_string();
+        self.config.sem_automatico.retain(|p| *p != chave);
+        if !ligado {
+            self.config.sem_automatico.push(chave);
+        }
+        self.config.gravar(self.arquivo_config.as_deref());
+        if ligado {
+            // O que ficou esperando vai para a pasta agora.
+            self.passo(true);
+        }
+    }
+
+    /// Salvar (Ctrl+S): com pasta, grava agora; sem pasta, pergunta o nome e onde salvar.
+    pub fn salvar(&mut self) {
+        if self.pasta.is_some() {
+            self.passo(true);
+            if self.salvo == self.projeto && !self.por_gravar {
+                self.avisar(tx("app-gravado_agora"));
+                // Quem esperava o salvar (fechar, novo, abrir) segue agora.
+                match self.guarda.salvou() {
+                    Some(Pedido::Fechar) => self.fechar = true,
+                    Some(p) => self.fazer(p),
+                    None => {}
+                }
+            } else {
+                self.guarda.cancelar();
+            }
+        } else {
+            self.salvar_como();
+        }
+    }
+
+    /// Salvar como (Ctrl+Shift+S): abre a janela do nome e da pasta.
+    pub fn salvar_como(&mut self) {
+        let pasta = self
+            .pasta
+            .as_ref()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .or_else(arquivos::documentos)
+            .map(|d| d.display().to_string())
+            .unwrap_or_default();
+        let nome = self
+            .projeto
+            .as_ref()
+            .map_or(String::new(), |p| p.nome.clone());
+        self.novo = Some(NovoProjeto { nome, pasta });
+    }
+
+    /// Salva o projeto de agora numa pasta nova (`destino`), com o nome dado, e passa a
+    /// trabalhar nela. Vindo de outra pasta ("Salvar como"), as assinaturas, os relatórios e
+    /// as revisões vão junto; o diário recomeça do estado de agora.
+    pub fn salvar_em(&mut self, destino: &Path, nome: &str) -> bool {
+        self.passo(false);
+        let Some(mut proj) = self.projeto.clone() else {
+            return false;
+        };
+        proj.nome = nome.trim().to_string();
+        if let Err(e) = Compartilhado::criar(destino, &proj) {
+            self.falhar(fx(
+                "app-nao_salvou",
+                &[
+                    ("pasta", sx(destino.display().to_string())),
+                    ("erro", sx(e.to_string())),
+                ],
+            ));
+            return false;
+        }
+        if let Some(antiga) = self.pasta.clone() {
+            for sub in [
+                assinaturas::ASSINATURAS,
+                pasta::REVISOES,
+                crate::relatorio::RELATORIOS,
+            ] {
+                copiar_pasta(&antiga.join(sub), &destino.join(sub));
+            }
+        }
+        let (tela, desfazer, refazer) = (
+            self.tela,
+            std::mem::take(&mut self.desfazer),
+            std::mem::take(&mut self.refazer),
+        );
+        // O que está na tela já foi para a pasta nova: a antiga (ou o rascunho) fica para trás.
+        self.salvo = self.projeto.clone();
+        self.por_gravar = false;
+        if !self.abrir(destino) {
+            return false;
+        }
+        self.tela = tela;
+        self.desfazer = desfazer;
+        self.refazer = refazer;
+        self.avisar(fx(
+            "app-salvo_em",
+            &[("pasta", sx(destino.display().to_string()))],
+        ));
+        true
+    }
+
+    /// Salva em `destino` (a janela "Salvar") e faz o que esperava o salvar: novo ou abrir.
+    /// Devolve se o que esperava era fechar a janela. Não salvou, nada segue.
+    pub fn salvar_e_seguir(&mut self, destino: &Path, nome: &str) -> bool {
+        if !self.salvar_em(destino, nome) {
+            self.guarda.cancelar();
+            return false;
+        }
+        match self.guarda.salvou() {
+            Some(Pedido::Fechar) => true,
+            Some(p) => {
+                self.fazer(p);
+                false
+            }
+            None => false,
+        }
+    }
+
+    /// A resposta à pergunta "Salvar / Não salvar / Cancelar".
+    pub fn responder_nao_salvo(&mut self, r: documento::Resposta) {
+        match self.guarda.responder(r) {
+            Some(Evento::Salvar) => self.salvar(),
+            Some(Evento::Seguir(p)) => self.fazer(p),
+            None => {}
+        }
+    }
+
+    /// Faz o que esperava a resposta do "não salvo".
+    fn fazer(&mut self, p: Pedido<Depois>) {
+        match p {
+            Pedido::Fechar => {}
+            Pedido::Acao(Depois::Novo) => {
+                // O que não foi salvo foi descartado (ou já está na pasta).
+                self.por_gravar = false;
+                self.salvo = self.projeto.clone();
+                self.novo_em_branco();
+            }
+            Pedido::Acao(Depois::Abrir(pasta)) => {
+                self.por_gravar = false;
+                self.salvo = self.projeto.clone();
+                self.abrir(&pasta);
+            }
+        }
+    }
+
+    /// Pede uma ação que tira o projeto de agora da tela: com trabalho não salvo, pergunta.
+    pub fn pedir(&mut self, acao: Depois) {
+        if let Some(a) = self.guarda.pedir(self.nao_salvo(), acao) {
+            self.fazer(Pedido::Acao(a));
         }
     }
 
@@ -318,8 +546,13 @@ impl App {
                 self.desfazer.clear();
                 self.refazer.clear();
                 self.pasta = Some(p.to_path_buf());
+                self.por_gravar = false;
+                self.automatico = !self
+                    .config
+                    .sem_automatico
+                    .contains(&p.display().to_string());
                 self.lembrar(p);
-                self.tela = Tela::Requisitos;
+                self.tela = Tela::Visao;
                 self.mensagem.clear();
                 true
             }
@@ -392,9 +625,41 @@ impl App {
         }
     }
 
-    /// Grava agora, se algo mudou.
+    /// Guarda o estado de antes de uma mudança para o Ctrl+Z.
+    fn empilhar(&mut self, antes: Option<Projeto>) {
+        if !std::mem::take(&mut self.sem_pilha)
+            && let Some(a) = antes
+        {
+            self.desfazer.push(a);
+            if self.desfazer.len() > DESFAZER_MAX {
+                self.desfazer.remove(0);
+            }
+            self.refazer.clear();
+        }
+    }
+
+    /// Fecha o passo de agora (o que mudou desde o último) e, com o salvamento automático
+    /// ligado, grava na pasta. Sem pasta ou com a chave desligada, nada vai para o disco.
     pub fn gravar_se_mudou(&mut self) {
-        if self.projeto.is_none() || self.salvo == self.projeto {
+        self.passo(self.automatico);
+    }
+
+    /// Fecha o passo do desfazer; com `disco`, grava na pasta o que estiver esperando.
+    fn passo(&mut self, disco: bool) {
+        if self.projeto.is_none() {
+            return;
+        }
+        let mudou = self.salvo != self.projeto;
+        if self.compartilhado.is_none() || !disco {
+            if mudou {
+                let antes = std::mem::replace(&mut self.salvo, self.projeto.clone());
+                self.empilhar(antes);
+                self.por_gravar |= self.compartilhado.is_some();
+            }
+            self.mudou_em = None;
+            return;
+        }
+        if !mudou && !self.por_gravar {
             self.mudou_em = None;
             return;
         }
@@ -411,16 +676,11 @@ impl App {
         };
         match c.gravar(chave, &self.config.autor, proj, agora_ms()) {
             Ok(_) => {
-                let antes = self.salvo.replace(proj.clone());
+                self.por_gravar = false;
                 self.mudou_em = None;
-                if !std::mem::take(&mut self.sem_pilha)
-                    && let Some(a) = antes
-                {
-                    self.desfazer.push(a);
-                    if self.desfazer.len() > DESFAZER_MAX {
-                        self.desfazer.remove(0);
-                    }
-                    self.refazer.clear();
+                if mudou {
+                    let antes = self.salvo.replace(proj.clone());
+                    self.empilhar(antes);
                 }
             }
             Err(e) => self.falhar(e),
@@ -440,8 +700,8 @@ impl App {
             return;
         }
         self.colher_respostas();
-        // Com uma mudança ainda não gravada, espera a gravação (que vem logo).
-        if self.projeto != self.salvo {
+        // Com uma mudança ainda não gravada, espera a gravação (que vem logo, ou no Salvar).
+        if self.projeto != self.salvo || self.por_gravar {
             return;
         }
         self.lido_em = Some(Instant::now());
@@ -491,6 +751,10 @@ impl App {
 
     /// Grava o relatório (HTML e PDF) do portão da fase `i` na pasta do projeto.
     pub fn relatorio_portao(&mut self, i: usize) -> Option<PathBuf> {
+        if self.pasta.is_none() {
+            self.falhar(utsim_ui_tema::texto::tx("documento-salve_primeiro"));
+            return None;
+        }
         let (Some(pasta), Some(p)) = (self.pasta.clone(), self.projeto.as_ref()) else {
             return None;
         };
@@ -576,12 +840,16 @@ impl App {
 
     /// Grava uma revisão que nunca muda (e o estado atual).
     pub fn gravar_revisao(&mut self) {
+        if self.pasta.is_none() {
+            self.falhar(utsim_ui_tema::texto::tx("documento-salve_primeiro"));
+            return;
+        }
         let (Some(p), Some(proj)) = (self.pasta.clone(), self.projeto.as_mut()) else {
             return;
         };
         match pasta::escrever_revisao(&p, proj) {
             Ok(n) => {
-                self.gravar_se_mudou();
+                self.passo(true);
                 self.avisar(fx("app-revisao_gravada", &[("n", (n as i64).into())]));
             }
             Err(e) => self.falhar(e),
@@ -590,6 +858,26 @@ impl App {
 
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         self.atalhos(ui.ctx());
+        if self.projeto.is_some() {
+            let situacao = if self.pasta.is_none() || self.nao_salvo() {
+                documento::Situacao::NaoSalvo
+            } else {
+                documento::Situacao::Salvo
+            };
+            let ligado = self.pasta.is_some() && self.automatico;
+            let mut clique = None;
+            egui::Panel::top("documento").show(ui, |ui| {
+                ui.add_space(2.0);
+                clique = documento::barra(ui, ligado, situacao);
+                ui.add_space(2.0);
+            });
+            match clique {
+                Some(documento::Clique::Salvar) => self.salvar(),
+                Some(documento::Clique::SalvarComo) => self.salvar_como(),
+                Some(documento::Clique::Automatico(l)) => self.definir_automatico(l),
+                None => {}
+            }
+        }
         egui::Panel::left("navegacao")
             .default_size(utsim_ui_tema::navegacao::LARGURA)
             .resizable(false)
@@ -608,11 +896,18 @@ impl App {
                 return;
             };
             let mut msg: Option<Result<String, String>> = None;
+            let mut ir = None;
+            let mut salvar = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt(("tela", self.tela as u8))
                 .show(ui, |ui| match self.tela {
                     Tela::Inicio => {}
+                    Tela::Visao => {
+                        if let Some(t) = telas::visao::ui(ui, proj) {
+                            ir = Some(t);
+                        }
+                    }
                     Tela::Requisitos => msg = self.requisitos.requisitos(ui, proj, &autor),
                     Tela::Rastreabilidade => {
                         telas::requisitos::rastreabilidade(ui, proj, &mut self.requisitos)
@@ -628,9 +923,24 @@ impl App {
                     Tela::Diario => {
                         if let Some(c) = &self.compartilhado {
                             telas::diario::ui(ui, c, minha.as_deref(), &self.selos, &proj.fases);
+                        } else if crate::visual::estado_vazio(
+                            ui,
+                            Simbolo::Continuar,
+                            tx("dia-sem_pasta_titulo"),
+                            tx("dia-sem_pasta_texto"),
+                            &[utsim_ui_tema::texto::tx("documento-salvar")],
+                        ) == Some(0)
+                        {
+                            salvar = true;
                         }
                     }
                 });
+            if let Some(t) = ir {
+                self.tela = t;
+            }
+            if salvar {
+                self.salvar();
+            }
             // Uma aprovação ou decisão de portão a selar.
             if let Some(a) = self.fases.assinar.take() {
                 self.assinar(&a);
@@ -643,8 +953,12 @@ impl App {
             if let Some((id, no)) = self.roteiros.pedir.take() {
                 self.pedir_capacidade(id, &no);
             }
-            // Pedidos de ir para outra tela (um requisito da rastreabilidade).
+            // Pedidos de ir para outra tela (um requisito da rastreabilidade, o que falta
+            // para simular).
             if let Some(t) = self.requisitos.ir_para.take() {
+                self.tela = t;
+            }
+            if let Some(t) = self.simulacao.ir_para.take() {
                 self.tela = t;
             }
             match msg {
@@ -655,6 +969,25 @@ impl App {
         });
         if let Some(n) = self.novo.clone() {
             self.janela_novo(ui.ctx(), n);
+        }
+        // Fechar, novo ou abrir com trabalho que nunca foi salvo: pergunta antes.
+        match self.guarda.quadro(ui.ctx(), self.nao_salvo()) {
+            Some(Evento::Salvar) => self.salvar(),
+            Some(Evento::Seguir(p)) => self.fazer(p),
+            None => {}
+        }
+        if std::mem::take(&mut self.fechar) {
+            self.guarda.fechar_agora(ui.ctx());
+        }
+        let titulo = documento::titulo_da_janela(
+            TITULO,
+            self.projeto.as_ref().map(|p| p.nome.as_str()),
+            self.nao_salvo(),
+        );
+        if titulo != self.titulo_janela {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Title(titulo.clone()));
+            self.titulo_janela = titulo;
         }
         self.gravar_automatico(ui.ctx());
         self.ler_outros(Some(ui.ctx()));
@@ -681,7 +1014,7 @@ impl App {
                 ui.separator();
             }
             if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
-                let gravado = self.salvo.as_ref() == Some(proj);
+                let gravado = self.salvo.as_ref() == Some(proj) && !self.por_gravar;
                 let nome = p.file_name().map_or_else(
                     || p.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
@@ -690,7 +1023,7 @@ impl App {
                     .on_hover_text(p.display().to_string());
                 if gravado {
                     ui.colored_label(crate::visual::VERDE, tx("app-gravado"));
-                } else {
+                } else if self.automatico {
                     ui.label(tx("app-gravando"));
                 }
                 if proj.revisao > 0 {
@@ -724,7 +1057,10 @@ impl App {
         let grupos = [
             Grupo {
                 titulo: None,
-                itens: vec![Item::novo(Tela::Inicio, tx("app-inicio"))],
+                itens: vec![
+                    Item::novo(Tela::Inicio, tx("app-inicio")),
+                    it(Tela::Visao, tx("app-visao")),
+                ],
             },
             Grupo {
                 titulo: Some(tx("app-grupo_requisitos")),
@@ -759,7 +1095,11 @@ impl App {
         ];
         let mut linhas = Vec::new();
         if let Some(p) = &self.projeto {
-            linhas.push(p.nome.clone());
+            linhas.push(if p.nome.trim().is_empty() {
+                utsim_ui_tema::texto::tx("documento-sem_nome").to_string()
+            } else {
+                p.nome.clone()
+            });
             if let Some(f) = p.fases.fases.get(p.fases.atual) {
                 linhas.push(fx("app-fase_atual", &[("fase", sx(f.nome.clone()))]));
             }
@@ -782,7 +1122,7 @@ impl App {
                 self.config.idioma = Some(i.codigo().to_string());
                 self.config.gravar(self.arquivo_config.as_deref());
             }
-            if self.projeto.is_some() {
+            if self.pasta.is_some() {
                 ui.add_space(6.0);
                 if ui
                     .button(tx("app-gravar_revisao"))
@@ -797,22 +1137,19 @@ impl App {
         });
     }
 
-    /// Os atalhos: Ctrl+S grava agora, Ctrl+Shift+S grava uma revisão, Ctrl+1 a Ctrl+9
+    /// Os atalhos: Ctrl+S salva, Ctrl+Shift+S é o "Salvar como", Ctrl+1 a Ctrl+9
     /// trocam de tela na ordem da barra lateral.
     fn atalhos(&mut self, ctx: &egui::Context) {
         if self.projeto.is_none() {
             return;
         }
         use egui::{Key, KeyboardShortcut, Modifiers};
-        let rev = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+        let como = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
         let gravar = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-        if ctx.input_mut(|i| i.consume_shortcut(&rev)) {
-            self.gravar_revisao();
+        if ctx.input_mut(|i| i.consume_shortcut(&como)) {
+            self.salvar_como();
         } else if ctx.input_mut(|i| i.consume_shortcut(&gravar)) {
-            self.gravar_se_mudou();
-            if self.salvo == self.projeto {
-                self.avisar(tx("app-gravado_agora"));
-            }
+            self.salvar();
         }
         // Ctrl+Z e Ctrl+Y valem para o projeto quando nada está sendo digitado (num campo de
         // texto, o Ctrl+Z é o do campo).
@@ -846,8 +1183,6 @@ impl App {
     }
 
     fn abertura(&mut self, ui: &mut egui::Ui) {
-        let sem_autor = self.config.autor.trim().is_empty();
-        let precisa = tx("ab-precisa_nome");
         let acoes = [
             Acao::nova(
                 "abrir",
@@ -855,10 +1190,8 @@ impl App {
                 tx("ab-abrir"),
                 tx("ab-abrir_ajuda"),
             )
-            .principal()
-            .bloqueada_se(sem_autor, precisa),
-            Acao::nova("novo", Simbolo::Novo, tx("ab-novo"), tx("ab-novo_ajuda"))
-                .bloqueada_se(sem_autor, precisa),
+            .principal(),
+            Acao::nova("novo", Simbolo::Novo, tx("ab-novo"), tx("ab-novo_ajuda")),
             Acao::nova(
                 "continuar",
                 Simbolo::Continuar,
@@ -913,23 +1246,14 @@ impl App {
                     &inicio,
                     &textos(),
                 ) {
-                    self.abrir(&p);
+                    self.pedir(Depois::Abrir(p));
                 }
             }
-            Some(Escolha::Acao("novo")) => {
-                let pasta = arquivos::documentos()
-                    .map(|d| d.display().to_string())
-                    .unwrap_or_default();
-                self.novo = Some(NovoProjeto {
-                    nome: String::new(),
-                    pasta,
-                    apqp: false,
-                });
-            }
-            Some(Escolha::Acao("continuar")) => self.tela = Tela::Requisitos,
+            Some(Escolha::Acao("novo")) => self.pedir(Depois::Novo),
+            Some(Escolha::Acao("continuar")) => self.tela = Tela::Visao,
             Some(Escolha::Recente(i)) => {
                 if let Some(p) = self.config.recentes.get(i).cloned() {
-                    self.abrir(Path::new(&p));
+                    self.pedir(Depois::Abrir(PathBuf::from(p)));
                 }
             }
             Some(Escolha::Esquecer(i)) => {
@@ -948,7 +1272,7 @@ impl App {
     fn janela_novo(&mut self, ctx: &egui::Context, mut n: NovoProjeto) {
         let mut aberta = true;
         let mut criar = false;
-        egui::Window::new(tx("ab-novo"))
+        egui::Window::new(tx("ab-salvar_projeto"))
             .collapsible(false)
             .resizable(false)
             .open(&mut aberta)
@@ -971,13 +1295,6 @@ impl App {
                             &textos(),
                         );
                         ui.end_row();
-                        ui.label(tx("ab-fases"));
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(&mut n.apqp, false, tx("fas-usar_padrao"));
-                            ui.selectable_value(&mut n.apqp, true, tx("fas-usar_apqp"))
-                                .on_hover_text(tx("fas-apqp_ajuda"));
-                        });
-                        ui.end_row();
                     });
                 let destino = destino_novo(&n);
                 if let Some(d) = &destino {
@@ -991,22 +1308,46 @@ impl App {
                 }
                 ui.add_space(6.0);
                 criar = ui
-                    .add_enabled(destino.is_some(), egui::Button::new(tx("ab-criar")))
+                    .add_enabled(
+                        destino.is_some(),
+                        egui::Button::new(utsim_ui_tema::texto::tx("documento-salvar")),
+                    )
                     .clicked();
             });
         if criar && let Some(d) = destino_novo(&n) {
             self.novo = None;
-            let fases = if n.apqp { fases_apqp() } else { fases_padrao() };
-            self.criar_com(&d, n.nome.trim(), fases);
+            if self.salvar_e_seguir(&d, n.nome.trim()) {
+                self.guarda.fechar_agora(ctx);
+            }
         } else if aberta {
             self.novo = Some(n);
         } else {
             self.novo = None;
+            self.guarda.cancelar();
         }
     }
 }
 
-/// A pasta que o "novo projeto" vai criar.
+/// Copia uma pasta inteira (assinaturas, relatórios, revisões) no "Salvar como". O que não
+/// der para copiar fica para trás: a pasta antiga continua inteira.
+fn copiar_pasta(de: &Path, para: &Path) {
+    let Ok(itens) = std::fs::read_dir(de) else {
+        return;
+    };
+    if std::fs::create_dir_all(para).is_err() {
+        return;
+    }
+    for e in itens.flatten() {
+        let (o, d) = (e.path(), para.join(e.file_name()));
+        if o.is_dir() {
+            copiar_pasta(&o, &d);
+        } else {
+            let _ = std::fs::copy(&o, &d);
+        }
+    }
+}
+
+/// A pasta que o "Salvar" vai criar.
 fn destino_novo(n: &NovoProjeto) -> Option<PathBuf> {
     let nome = n.nome.trim();
     if nome.is_empty() || n.pasta.trim().is_empty() {

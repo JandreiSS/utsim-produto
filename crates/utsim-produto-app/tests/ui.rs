@@ -13,7 +13,7 @@ use utsim_produto_core::pasta;
 use utsim_produto_core::simulacao::{self, Config};
 use utsim_ui_tema::captura::{Captura, Imagem};
 
-const TELAS: [Tela; 12] = [
+const TELAS: [Tela; 13] = [
     Tela::Requisitos,
     Tela::Rastreabilidade,
     Tela::Mudancas,
@@ -26,6 +26,7 @@ const TELAS: [Tela; 12] = [
     Tela::Simulacao,
     Tela::Diario,
     Tela::Inicio,
+    Tela::Visao,
 ];
 
 /// O projeto como está na pasta (a base mais o diário).
@@ -114,7 +115,7 @@ fn revisao_e_portao() {
     let mut outro = App::new(Some(dir.path().join("cfg.json")));
     assert_eq!(outro.config.recentes.len(), 1);
     assert!(outro.abrir(&pasta_p));
-    assert_eq!(outro.tela, Tela::Requisitos);
+    assert_eq!(outro.tela, Tela::Visao);
 }
 
 fn conferir(img: &Imagem, nome: &str) {
@@ -166,6 +167,7 @@ fn capturas() {
         ));
     }
     for (t, nome) in [
+        (Tela::Visao, "produto_visao"),
         (Tela::Requisitos, "produto_requisitos"),
         (Tela::Fases, "produto_fases"),
         (Tela::Estrutura, "produto_estrutura"),
