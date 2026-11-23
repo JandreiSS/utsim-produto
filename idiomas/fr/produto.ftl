@@ -624,6 +624,48 @@ car-cpk_outras = { $n ->
     [one] Une caractéristique de plus a reçu son Cpk.
    *[other] { $n } caractéristiques de plus ont reçu leur Cpk.
 }
+
+## avisos e erros da exportação (utsim_produto_core::simulacao::Mensagem)
+exp-sem_produto = Il n’y a pas de produit à simuler : créez un article de type produit ou une variante.
+exp-sem_recursos = Aucune opération n’a de ressource : définissez les gammes avant de simuler.
+exp-fora_de_ordem = { $fluxo } : passe par { $recurso } hors de l’ordre de la ligne ; la ligne suit l’ordre du premier produit.
+exp-operacao_sem_recurso = { $fluxo } : l’opération { $operacao } n’a pas de ressource et reste en dehors.
+exp-passa_duas_vezes = { $fluxo } : passe deux fois par { $recurso } ; seule la première opération compte.
+exp-tempo_invalido = { $recurso } : temps non valide ({ $erro }).
+exp-caracteristica_repetida = { $recurso } : la caractéristique { $nome } apparaît deux fois ; seule la première est prise.
+exp-intervalo_zero = L’intervalle entre arrivées doit être supérieur à zéro.
+exp-demanda_zero = La demande des variantes est nulle.
+exp-recurso_reservado = Une ressource ne peut pas s’appeler { $recurso } : renommez-la dans la gamme.
+exp-tipo_novo = Nouveau type d’article dans le modèle : { $tipo }.
+exp-sem_processador = Le modèle n’a pas de processeur { $recurso }.
+exp-nao_e_processador = { $recurso } existe dans le modèle, mais ce n’est pas un processeur.
+
+## relatório do portão (relatorio.rs)
+rel-botao = Rapport du jalon
+rel-botao_ajuda = Enregistre le rapport de cette phase (HTML et PDF) dans le dossier relatorios du projet.
+rel-gravado = Rapport enregistré dans { $arquivo } (avec le PDF à côté).
+rel-titulo = Jalon : { $fase }
+rel-revisao = Révision { $n }
+rel-fase = Phase
+rel-projeto = Projet
+rel-situacao = État
+rel-nenhuma = Aucune.
+rel-entrega = Livrable
+rel-responsavel = Responsable
+rel-onde = Emplacement
+rel-feita = Fait
+rel-item = Élément
+rel-ok = OK
+rel-nome = Nom
+rel-data = Date
+rel-assinatura = Signature
+rel-decisoes = Décisions de ce jalon
+rel-decisao = Décision
+rel-quem = Qui
+rel-sim = oui
+rel-nao = non
+rel-aviso_assinatura = La colonne Signature montre les sceaux de l’application : ils révèlent une modification faite hors de l’application, mais ce ne sont pas des signatures électroniques ayant valeur légale.
+rel-rodape = Rapport généré par UTSim Produit.
 rot-tirar_caracteristica_aviso = Retire la caractéristique et tout son historique de Cpk.
 qfd-tirar_necessidade_aviso = Retire le besoin et toutes les relations de sa ligne.
 qfd-tirar_tecnica_aviso = Retire la caractéristique technique et toutes les relations de sa colonne.
@@ -633,3 +675,13 @@ fas-trocar_modelo_aviso = Remplace toutes les phases ; livrables, checklist, app
 fas-confirmar_decisao = Enregistrer la décision « { $decisao } » ? Elle va au journal et ne peut pas être annulée.
 fas-confirmar = Confirmer
 fas-cancelar = Annuler
+
+## excluir e desfazer (app.rs, widgets.rs)
+app-desfazer = Annuler
+app-desfazer_ajuda = Annule la dernière modification du projet (Ctrl+Z).
+app-refazer = Rétablir
+app-refazer_ajuda = Rétablit ce qui a été annulé (Ctrl+Y).
+app-desfeito = Modification annulée. Ctrl+Y la rétablit.
+app-refeito = Modification rétablie.
+req-excluido = Exigence { $codigo } supprimée. Ctrl+Z annule.
+est-excluido = { $nome } supprimé. Ctrl+Z annule.

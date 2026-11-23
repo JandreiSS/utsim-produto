@@ -1,6 +1,6 @@
 [package]
 name = "utsim-produto-core"
-description = "UTSim Desenvolvimento de Produto: requisitos, rastreabilidade, fases (stage-gate), estrutura do produto, variantes, roteiros e características críticas, e o modelo do UTSim gerado a partir deles"
+description = "UTSim Produto: requisitos, rastreabilidade, fases (stage-gate), estrutura do produto, variantes, roteiros e características críticas, e o modelo do UTSim gerado a partir deles"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

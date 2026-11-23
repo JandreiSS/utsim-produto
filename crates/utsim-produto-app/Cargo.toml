@@ -1,6 +1,6 @@
 [package]
 name = "utsim-produto-app"
-description = "UTSim Desenvolvimento de Produto: requisitos, fases, estrutura do produto, roteiros e o modelo para a simulação (janela nativa)"
+description = "UTSim Produto: requisitos, fases, estrutura do produto, roteiros e o modelo para a simulação (janela nativa)"
 version = "0.1.0"
 edition.workspace = true
 # eframe 0.36 needs Rust 1.95.
@@ -28,6 +28,7 @@ utsim-troca.workspace = true
 utsim-pasta.workspace = true
 # The key of this computer and the signature checks of the journal and the gate seals.
 utsim-diario.workspace = true
+utsim-ferramentas.workspace = true
 # Finds UTSim Qualidade through the launcher's installation.
 utsim-launcher-core = { path = "../utsim-launcher-core" }
 # The family's opening screen, sidebar and the native file picker ("Procurar…").

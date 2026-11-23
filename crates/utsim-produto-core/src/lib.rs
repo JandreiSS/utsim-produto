@@ -1,4 +1,4 @@
-//! O domínio do UTSim Desenvolvimento de Produto (`docs/plano_desenvolvimento_produto.md`),
+//! O domínio do UTSim Produto (`docs/plano_desenvolvimento_produto.md`),
 //! sem janela:
 //!
 //! - [`requisitos`]: requisitos com hierarquia, especificações, verificações, versões e
@@ -260,4 +260,7 @@ pub enum Erro {
     Modelo(String),
     #[error("{0}")]
     Regra(String),
+    /// Um erro da exportação para a simulação, com a chave do texto.
+    #[error("{0}")]
+    Exportacao(crate::simulacao::Mensagem),
 }

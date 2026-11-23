@@ -1,4 +1,4 @@
-//! `utsim-produto`: abre a janela do UTSim Desenvolvimento de Produto.
+//! `utsim-produto`: abre a janela do UTSim Produto.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         std::env::args().nth(1).as_deref(),
         "utsim-produto",
         env!("CARGO_PKG_VERSION"),
-        "utsim-produto\n  abre a janela do UTSim Desenvolvimento de Produto
+        "utsim-produto\n  abre a janela do UTSim Produto
   --utsim-abrir=<pasta do projeto | produto.json>   abre o projeto
   --utsim-abrir=<modelo.ron> --utsim-no=<nó>   abre o projeto de onde veio o modelo, no roteiro do nó
   --utsim-pedido=<id.utsim-pedido.json>   atende o pedido de outro app e responde ao fechar",

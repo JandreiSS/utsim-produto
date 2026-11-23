@@ -1,4 +1,4 @@
-//! O domínio do Desenvolvimento de Produto: requisitos, fases, estrutura, roteiros, QFD e o
+//! O domínio do UTSim Produto: requisitos, fases, estrutura, roteiros, QFD e o
 //! modelo gerado para a simulação.
 
 use utsim_core::Dist;
@@ -523,4 +523,72 @@ fn capacidade_que_volta_da_qualidade() {
     let c = estudo_da_caracteristica(&e, "comprimento").unwrap();
     assert_eq!((c.n, c.nivel()), (Some(125), Some(NivelCpk::Incapaz)));
     assert!(estudos_da_resposta(&serde_json::json!({}), "x").is_empty());
+}
+
+/// Excluir qualquer coisa que o app deixa criar não deixa nada apontando para o que sumiu.
+#[test]
+fn excluir_limpa_as_referencias() {
+    let mut p = bicicleta();
+    let bike = p.itens[0].id;
+    let quadro = p.itens[1].id;
+    let car = p.caracteristicas[0].id;
+    let solda = p.operacoes[0].id;
+    let v26 = p.variantes[0].id;
+
+    // Requisito: filhos, pedidos de mudança e a casa da qualidade.
+    let a = p.novo_requisito(TipoRequisito::Cliente, "Leve");
+    let t = p.novo_requisito(TipoRequisito::Tecnico, "Massa < 12 kg");
+    p.definir_pai(t, Some(a)).unwrap();
+    let ped = p.novo_pedido_mudanca("Mudar a massa", "Ana", "2026-11-19");
+    p.mudancas
+        .iter_mut()
+        .find(|m| m.id == ped)
+        .unwrap()
+        .requisitos = vec![a, t];
+    p.qfd.adicionar_necessidade("Leve", 4, Some(a));
+    p.requisito_mut(t)
+        .unwrap()
+        .especificacoes
+        .push(Especificacao {
+            id: 9001,
+            item: Some(quadro),
+            caracteristica: Some(car),
+            ..Default::default()
+        });
+    assert!(p.remover_requisito(a));
+    assert!(!p.remover_requisito(a), "a segunda vez não acha nada");
+    assert!(p.requisito(a).is_none());
+    assert_eq!(p.requisito(t).unwrap().pai, None);
+    assert_eq!(p.mudancas[0].requisitos, vec![t]);
+    assert_eq!(p.qfd.necessidades[0].requisito, None);
+
+    // Característica: a especificação fica sem ela.
+    p.remover_caracteristica(car);
+    assert!(p.caracteristicas.is_empty());
+    assert_eq!(
+        p.requisito(t).unwrap().especificacoes[0].caracteristica,
+        None
+    );
+
+    // Variante: as operações perdem o tempo dela.
+    p.operacoes[0].tempos_variante.push((v26, Dist::Const(7.0)));
+    p.remover_variante(v26);
+    assert!(p.variantes.iter().all(|v| v.id != v26));
+    assert!(p.operacoes.iter().all(|o| o.tempos_variante.is_empty()));
+
+    // Operação: as características dela ficam sem operação.
+    let c2 = p.nova_caracteristica("diâmetro", 30.0, None, None);
+    p.caracteristicas
+        .iter_mut()
+        .find(|c| c.id == c2)
+        .unwrap()
+        .operacao = Some(solda);
+    p.remover_operacao(solda);
+    assert!(p.operacoes.iter().all(|o| o.id != solda));
+    assert_eq!(p.caracteristicas[0].operacao, None);
+
+    // Item: a especificação fica sem ele.
+    p.remover_item(quadro);
+    assert_eq!(p.requisito(t).unwrap().especificacoes[0].item, None);
+    assert!(p.item(bike).is_some());
 }

@@ -206,12 +206,49 @@ impl Projeto {
             .map(|o| o.id)
             .collect();
         self.operacoes.retain(|o| o.item != id);
+        for r in &mut self.requisitos {
+            for e in &mut r.especificacoes {
+                if e.item == Some(id) {
+                    e.item = None;
+                }
+            }
+        }
         for c in &mut self.caracteristicas {
             if c.item == Some(id) {
                 c.item = None;
             }
             if c.operacao.is_some_and(|o| ops.contains(&o)) {
                 c.operacao = None;
+            }
+        }
+    }
+
+    /// Tira uma variante e os tempos das operações para ela.
+    pub fn remover_variante(&mut self, id: Id) {
+        self.variantes.retain(|v| v.id != id);
+        for o in &mut self.operacoes {
+            o.tempos_variante.retain(|(v, _)| *v != id);
+        }
+    }
+
+    /// Tira uma operação do roteiro; as características dela ficam sem operação.
+    pub fn remover_operacao(&mut self, id: Id) {
+        self.operacoes.retain(|o| o.id != id);
+        for c in &mut self.caracteristicas {
+            if c.operacao == Some(id) {
+                c.operacao = None;
+            }
+        }
+    }
+
+    /// Tira uma característica; as especificações ligadas a ela ficam sem característica.
+    pub fn remover_caracteristica(&mut self, id: Id) {
+        self.caracteristicas.retain(|c| c.id != id);
+        for r in &mut self.requisitos {
+            for e in &mut r.especificacoes {
+                if e.caracteristica == Some(id) {
+                    e.caracteristica = None;
+                }
             }
         }
     }

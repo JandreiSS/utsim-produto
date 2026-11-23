@@ -321,3 +321,50 @@ pub fn campo_data_desde(ui: &mut Ui, texto: &mut String, limite: Option<&str>) -
         .largura(110.0)
         .mostrar(ui)
 }
+
+/// O botão vermelho de excluir, à direita da linha, que pede confirmação no mesmo lugar.
+/// `confirmar` guarda o id à espera da confirmação; devolve `true` quando a pessoa confirma.
+pub fn excluir(
+    ui: &mut Ui,
+    confirmar: &mut Option<utsim_produto_core::Id>,
+    id: utsim_produto_core::Id,
+    rotulo: &str,
+    pergunta: &str,
+) -> bool {
+    use crate::visual::{VERMELHO, botao_cor};
+    let mut sim = false;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if *confirmar == Some(id) {
+            if ui.button(tx("req-cancelar")).clicked()
+                || ui.input(|i| i.key_pressed(egui::Key::Escape))
+            {
+                *confirmar = None;
+            }
+            if botao_cor(ui, rotulo, VERMELHO, true).clicked() {
+                sim = true;
+                *confirmar = None;
+            }
+            ui.label(RichText::new(pergunta).color(VERMELHO));
+        } else if botao_cor(ui, rotulo, VERMELHO, true)
+            .on_hover_text(tx("req-excluir_ajuda"))
+            .clicked()
+        {
+            *confirmar = Some(id);
+        }
+    });
+    sim
+}
+
+/// A tecla Delete, com nada sendo digitado: pede a confirmação para excluir o selecionado.
+pub fn tecla_excluir(
+    ui: &Ui,
+    sel: Option<utsim_produto_core::Id>,
+    confirmar: &mut Option<utsim_produto_core::Id>,
+) {
+    if let Some(id) = sel
+        && ui.memory(|m| m.focused().is_none())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
+    {
+        *confirmar = Some(id);
+    }
+}

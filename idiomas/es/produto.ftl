@@ -621,6 +621,48 @@ car-cpk_outras = { $n ->
     [one] Una característica más recibió su Cpk.
    *[other] { $n } características más recibieron su Cpk.
 }
+
+## avisos e erros da exportação (utsim_produto_core::simulacao::Mensagem)
+exp-sem_produto = No hay producto para simular: cree un ítem de tipo producto o una variante.
+exp-sem_recursos = Ninguna operación tiene recurso: defina las rutas antes de simular.
+exp-fora_de_ordem = { $fluxo }: pasa por { $recurso } fuera del orden de la línea; la línea sigue el orden del primer producto.
+exp-operacao_sem_recurso = { $fluxo }: la operación { $operacao } no tiene recurso y queda fuera.
+exp-passa_duas_vezes = { $fluxo }: pasa dos veces por { $recurso }; solo cuenta la primera operación.
+exp-tempo_invalido = { $recurso }: tiempo no válido ({ $erro }).
+exp-caracteristica_repetida = { $recurso }: la característica { $nome } aparece dos veces; solo entra la primera.
+exp-intervalo_zero = El intervalo entre llegadas debe ser mayor que cero.
+exp-demanda_zero = La demanda de las variantes suma cero.
+exp-recurso_reservado = Un recurso no puede llamarse { $recurso }: cambie el nombre en la ruta.
+exp-tipo_novo = Tipo de ítem nuevo en el modelo: { $tipo }.
+exp-sem_processador = El modelo no tiene el procesador { $recurso }.
+exp-nao_e_processador = { $recurso } existe en el modelo, pero no es un procesador.
+
+## relatório do portão (relatorio.rs)
+rel-botao = Informe de la puerta
+rel-botao_ajuda = Guarda el informe de esta fase (HTML y PDF) en la carpeta relatorios del proyecto.
+rel-gravado = Informe guardado en { $arquivo } (con el PDF al lado).
+rel-titulo = Puerta: { $fase }
+rel-revisao = Revisión { $n }
+rel-fase = Fase
+rel-projeto = Proyecto
+rel-situacao = Situación
+rel-nenhuma = Ninguna.
+rel-entrega = Entregable
+rel-responsavel = Responsable
+rel-onde = Dónde está
+rel-feita = Hecha
+rel-item = Ítem
+rel-ok = OK
+rel-nome = Nombre
+rel-data = Fecha
+rel-assinatura = Firma
+rel-decisoes = Decisiones de esta puerta
+rel-decisao = Decisión
+rel-quem = Quién
+rel-sim = sí
+rel-nao = no
+rel-aviso_assinatura = La columna Firma muestra los sellos de la aplicación: revelan un cambio hecho fuera de ella, pero no son una firma digital con valor legal.
+rel-rodape = Informe generado por UTSim Producto.
 rot-tirar_caracteristica_aviso = Quita la característica y todo su historial de Cpk.
 qfd-tirar_necessidade_aviso = Quita la necesidad y todas las relaciones de su fila.
 qfd-tirar_tecnica_aviso = Quita la característica técnica y todas las relaciones de su columna.
@@ -630,3 +672,13 @@ fas-trocar_modelo_aviso = Cambia todas las fases; se pierden entregables, checkl
 fas-confirmar_decisao = ¿Registrar la decisión "{ $decisao }"? Va al diario y no se puede deshacer.
 fas-confirmar = Confirmar
 fas-cancelar = Cancelar
+
+## excluir e desfazer (app.rs, widgets.rs)
+app-desfazer = Deshacer
+app-desfazer_ajuda = Deshace el último cambio en el proyecto (Ctrl+Z).
+app-refazer = Rehacer
+app-refazer_ajuda = Rehace lo que se deshizo (Ctrl+Y).
+app-desfeito = Cambio deshecho. Ctrl+Y lo rehace.
+app-refeito = Cambio rehecho.
+req-excluido = Requisito { $codigo } eliminado. Ctrl+Z lo deshace.
+est-excluido = { $nome } eliminado. Ctrl+Z lo deshace.

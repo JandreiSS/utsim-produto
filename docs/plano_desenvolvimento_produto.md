@@ -1,4 +1,4 @@
-# UTSim Desenvolvimento de Produto: plano
+# UTSim Produto: plano
 
 Pedido do Jandrei (13/11/2026): "Gostaria de criar mais um app que depois ficará integrado,
 especificamente sobre Desenvolvimento de Produto. Esse app deve permitir fazer toda a gestão
@@ -7,7 +7,7 @@ depois pode ser utilizado na simulação."
 
 ## O app
 
-- Nome: **UTSim Desenvolvimento de Produto**. Subtítulo no lançador: "Desenvolvimento de
+- Nome: **UTSim Produto** (até 2026-11 era "UTSim Desenvolvimento de Produto"). Subtítulo no lançador: "Desenvolvimento de
   produto". Programa `utsim-produto`, produto do lançador `produto`, tag `prod-v<versão>`.
 - Cor: magenta `#D9467A` (livre na paleta: azul do UTSim, azul da Qualidade, laranja da
   Segurança, verde-água da Estatística, verde do Seis Sigma, roxo do Ensino).
@@ -27,6 +27,7 @@ Drive:
   diario/<chave16>/000001.json   cada gravação de uma pessoa, assinada (D6)
   assinaturas/<fase>-<chave16>-<ms>.json   aprovações e decisões de portão seladas (P6)
   revisoes/r0001.json            cada "Gravar revisão" deixa uma cópia que nunca muda
+  relatorios/portao-01-<momento>.html (e .pdf)   cada "Relatório do portão"
 ```
 
 Todos os arquivos são novos (`utsim_pasta::write_new`): ninguém reescreve o arquivo de
@@ -75,9 +76,9 @@ do núcleo (`crates/utsim-model`) é tocado nesta etapa.
 |---|---|---|
 | D0 | Este plano, as decisões, crate core com o domínio e testes | feito |
 | D1 | MVP de janela: abertura da família, barra lateral, requisitos, rastreabilidade, pedidos de mudança, QFD, fases, estrutura (BOM), variantes, roteiros, características, gerar e atualizar `.ron`; cinco línguas; ícone; script de publicação; manual (`docs/manual/src/produto-app.md`) | feito |
-| D2 | Casa da qualidade desenhada, fases em setas com APQP, arrastar e soltar, estados vazios, exemplo, atalhos e linha da simulação com carga (feito); aprovação com assinatura (P6), relatório HTML/PDF do portão, mensagens de erro e avisos da exportação nas cinco línguas (hoje só em português), montagem com `Combiner` no modelo gerado | a fazer |
+| D2 | Casa da qualidade desenhada, fases em setas com APQP, arrastar e soltar, estados vazios, exemplo, atalhos e linha da simulação com carga; aprovação com assinatura (P6); relatório HTML/PDF do portão (`relatorios/`); avisos e erros da exportação nas cinco línguas (`simulacao::Mensagem`, chaves `exp-*`) (feito). Falta a montagem com `Combiner` no modelo gerado | em parte |
 | D3 | Atualizar modelo existente pela tela, comparar revisões, importar BOM e roteiro de CSV/Excel | a fazer |
-| D4 | Integração: `--utsim-abrir=<modelo.ron> --utsim-no=<nó>` e `--utsim-pedido` (ações `abrir_modelo`, `editar_no`, `editar_produto`) abrem o projeto pelo `product` do modelo, no roteiro do item; resposta ao fechar; característica → UTSim Qualidade no processador da operação | feito (a Qualidade devolver Cpk fica para depois) |
+| D4 | Integração: `--utsim-abrir=<modelo.ron> --utsim-no=<nó>` e `--utsim-pedido` (ações `abrir_modelo`, `editar_no`, `editar_produto`) abrem o projeto pelo `product` do modelo, no roteiro do item; resposta ao fechar; característica → UTSim Qualidade no processador da operação | feito (o Cp, o Cpk, o Pp e o Ppk voltam da Qualidade na D6) |
 | D5 | Ligação viva com o modelo: o `.ron` lembra de qual projeto e revisão veio (`product`), e a tela Para a simulação avisa quando o modelo ligado ficou para trás (resumo dos itens, variantes, operações e características) e atualiza ali mesmo | feito |
 | D6 | Trabalho em equipe na pasta do Drive: diário de operações por pessoa (`utsim_produto_core::diario`), assinado e encadeado com `utsim-diario`, ids sorteados, códigos repetidos renumerados, tela Diário; assinaturas dos portões (P6, `assinaturas`); Cp e Cpk de volta da Qualidade pela resposta do pedido; reordenar a casa da qualidade arrastando | feito (instantâneos para abrir mais rápido um diário muito grande ficam para depois) |
 
