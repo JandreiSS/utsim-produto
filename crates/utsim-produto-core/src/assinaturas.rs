@@ -37,6 +37,8 @@ pub enum Papel {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Aprovacao {
     pub projeto: String,
+    /// A identidade da fase ([`ModeloFases::id_fase`]); nos selos de antes dela, a posição,
+    /// que é a mesma coisa enquanto nenhuma fase saiu ou mudou de lugar.
     pub fase: usize,
     pub nome_fase: String,
     pub pessoa: String,
@@ -114,13 +116,14 @@ pub fn situacao(s: &Selado, fases: &ModeloFases) -> Situacao {
     let Some(a) = &s.aprovacao else {
         return Situacao::Invalida;
     };
-    match fases.fases.get(a.fase) {
+    match fases.indice_da_id(a.fase).and_then(|i| fases.fases.get(i)) {
         Some(f) if resumo_fase(f) == a.conteudo => Situacao::Valida,
         _ => Situacao::MudouDepois,
     }
 }
 
-/// A última assinatura de aprovador de `pessoa` na fase.
+/// A última assinatura de aprovador de `pessoa` na fase de identidade `fase`
+/// ([`ModeloFases::id_fase`]).
 pub fn do_aprovador<'a>(selados: &'a [Selado], fase: usize, pessoa: &str) -> Option<&'a Selado> {
     let p = pessoa.trim().to_lowercase();
     selados.iter().rev().find(|s| {
@@ -133,10 +136,15 @@ pub fn do_aprovador<'a>(selados: &'a [Selado], fase: usize, pessoa: &str) -> Opt
 }
 
 /// O selo de um registro da linha do tempo (mesma fase, decisão, data, quem e justificativa).
-pub fn da_decisao<'a>(selados: &'a [Selado], r: &RegistroDecisao) -> Option<&'a Selado> {
+pub fn da_decisao<'a>(
+    selados: &'a [Selado],
+    r: &RegistroDecisao,
+    fases: &ModeloFases,
+) -> Option<&'a Selado> {
+    let fase = fases.id_fase(r.fase);
     selados.iter().rev().find(|s| {
         s.aprovacao.as_ref().is_some_and(|a| {
-            a.fase == r.fase
+            a.fase == fase
                 && a.data == r.data
                 && a.pessoa == r.quem
                 && a.papel

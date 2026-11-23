@@ -26,14 +26,18 @@ use utsim_model::{CharacteristicDef, Model, ObjectKind, QualityDef, Recipe, Reci
 
 use crate::{Erro, Id, Operacao, Projeto, TipoItem};
 
-/// Os parâmetros da corrida do modelo gerado.
-#[derive(Clone, Debug, PartialEq)]
+/// Os parâmetros da corrida do modelo gerado (gravados no projeto, em `simulacao`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Config {
     /// Intervalo médio entre chegadas (exponencial), na unidade de tempo dos roteiros.
     pub intervalo: f64,
     pub duracao: f64,
     pub aquecimento: f64,
     pub replicacoes: u32,
+    /// Onde gerar o modelo; vazio: ao lado do projeto, com o nome dele.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub destino: String,
 }
 
 impl Default for Config {
@@ -43,6 +47,7 @@ impl Default for Config {
             duracao: 28_800.0,
             aquecimento: 0.0,
             replicacoes: 5,
+            destino: String::new(),
         }
     }
 }
@@ -112,6 +117,28 @@ impl Mensagem {
         "nao_e_processador",
     ];
 
+    /// As chaves das regras do projeto ([`crate::Erro::Aviso`], `err-<chave>`).
+    pub const REGRAS: &'static [&'static str] = &[
+        "quantidade_zero",
+        "item_nao_existe",
+        "item_ciclo",
+        "componente_fora",
+        "requisito_ciclo",
+        "requisito_nao_existe",
+        "requisito_aprovado",
+        "pedido_nao_existe",
+        "pedido_decidido",
+        "pedido_usado",
+        "projeto_encerrado",
+        "projeto_aberto",
+        "sem_fases",
+        "portao_pendencias",
+        "primeira_fase",
+        "fase_fora",
+        "fase_comecou",
+        "fase_com_decisao",
+    ];
+
     fn modelo(&self) -> &'static str {
         match self.chave {
             "sem_produto" => {
@@ -135,6 +162,28 @@ impl Mensagem {
             "tipo_novo" => "tipo de item novo no modelo: {tipo}",
             "sem_processador" => "o modelo não tem o processador {recurso}",
             "nao_e_processador" => "{recurso} existe no modelo mas não é um processador",
+            "quantidade_zero" => "a quantidade precisa ser maior que zero",
+            "item_nao_existe" => "o item #{id} não existe",
+            "item_ciclo" => "o item ficaria dentro dele mesmo",
+            "componente_fora" => "o componente não está nesse item",
+            "requisito_ciclo" => "o requisito ficaria abaixo dele mesmo",
+            "requisito_nao_existe" => "o requisito #{id} não existe",
+            "requisito_aprovado" => {
+                "{codigo} já está aprovado: a alteração precisa de um pedido de mudança aprovado"
+            }
+            "pedido_nao_existe" => "o pedido #{id} não existe",
+            "pedido_decidido" => "{codigo} já foi decidido",
+            "pedido_usado" => {
+                "{codigo} foi aprovado e está no histórico dos requisitos: fica como registro"
+            }
+            "projeto_encerrado" => "o projeto já foi encerrado; reabra para decidir de novo",
+            "projeto_aberto" => "o projeto não está encerrado",
+            "sem_fases" => "não há fases",
+            "portao_pendencias" => "o portão tem {n} pendência(s)",
+            "primeira_fase" => "já está na primeira fase",
+            "fase_fora" => "fase fora da lista",
+            "fase_comecou" => "só as fases que ainda não começaram mudam de lugar ou saem",
+            "fase_com_decisao" => "a fase tem decisões registradas: fica como registro",
             _ => "{chave}",
         }
     }

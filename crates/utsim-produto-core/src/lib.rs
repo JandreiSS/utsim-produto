@@ -68,6 +68,10 @@ pub struct Projeto {
     pub caracteristicas: Vec<Caracteristica>,
     #[serde(default)]
     pub qfd: Qfd,
+    /// Os parâmetros da corrida e onde gerar o modelo (a tela da simulação), quando alguém
+    /// mexeu neles; `None`: os padrões.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub simulacao: Option<simulacao::Config>,
     /// O último modelo do UTSim gerado ou atualizado a partir deste projeto (caminho
     /// absoluto), para abrir os nós na Qualidade.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +121,7 @@ impl Projeto {
             operacoes: Vec::new(),
             caracteristicas: Vec::new(),
             qfd: Qfd::default(),
+            simulacao: None,
             modelo: None,
             modelo_resumo: None,
             proximo_id: 1,
@@ -263,4 +268,13 @@ pub enum Erro {
     /// Um erro da exportação para a simulação, com a chave do texto.
     #[error("{0}")]
     Exportacao(crate::simulacao::Mensagem),
+    /// Uma regra do projeto que recusou a mudança, com a chave do texto (`err-<chave>` em
+    /// `produto.ftl`), para o app mostrar na língua de quem usa.
+    #[error("{0}")]
+    Aviso(crate::simulacao::Mensagem),
+}
+
+/// Uma regra recusando a mudança: a chave de [`simulacao::Mensagem::REGRAS`] e os valores.
+pub(crate) fn regra(chave: &'static str, args: &[(&'static str, &str)]) -> Erro {
+    Erro::Aviso(crate::simulacao::Mensagem::nova(chave, args))
 }

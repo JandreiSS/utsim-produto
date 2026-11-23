@@ -142,19 +142,20 @@ impl Projeto {
         quantidade: f64,
     ) -> Result<(), Erro> {
         if !(quantidade.is_finite() && quantidade > 0.0) {
-            return Err(Erro::Regra(
-                "a quantidade precisa ser maior que zero".into(),
-            ));
+            return Err(crate::regra("quantidade_zero", &[]));
         }
         if self.item(filho).is_none() {
-            return Err(Erro::Regra(format!("item #{filho} não existe")));
+            return Err(crate::regra(
+                "item_nao_existe",
+                &[("id", &filho.to_string())],
+            ));
         }
         if self.contem(filho, pai) {
-            return Err(Erro::Regra("o item ficaria dentro dele mesmo".into()));
+            return Err(crate::regra("item_ciclo", &[]));
         }
         let p = self
             .item_mut(pai)
-            .ok_or_else(|| Erro::Regra(format!("item #{pai} não existe")))?;
+            .ok_or_else(|| crate::regra("item_nao_existe", &[("id", &pai.to_string())]))?;
         match p.componentes.iter_mut().find(|c| c.item == filho) {
             Some(c) => c.quantidade += quantidade,
             None => p.componentes.push(Componente {
@@ -175,7 +176,7 @@ impl Projeto {
             .item(de)
             .and_then(|i| i.componentes.iter().find(|c| c.item == item))
             .map(|c| c.quantidade)
-            .ok_or_else(|| Erro::Regra("o componente não está nesse item".into()))?;
+            .ok_or_else(|| crate::regra("componente_fora", &[]))?;
         self.adicionar_componente(para, item, qtd)?;
         if let Some(i) = self.item_mut(de) {
             i.componentes.retain(|c| c.item != item);

@@ -65,7 +65,7 @@ impl Estado {
                 if let Some(s) = self.sel
                     && let Err(e) = p.adicionar_componente(s, id, 1.0)
                 {
-                    msg = Some(Err(e.to_string()));
+                    msg = Some(Err(crate::texto::erro(&e)));
                 }
                 self.sel = Some(id);
                 self.novo_nome.clear();
@@ -242,7 +242,7 @@ impl Estado {
             if let Some(a) = resp.dnd_release_payload::<ArrastoItem>()
                 && let Err(e) = p.adicionar_componente(id, a.0, 1.0)
             {
-                msg = Some(Err(e.to_string()));
+                msg = Some(Err(crate::texto::erro(&e)));
             }
         }
         ui.horizontal(|ui| {
@@ -261,7 +261,7 @@ impl Estado {
             {
                 match p.adicionar_componente(id, c, self.comp_qtd) {
                     Ok(()) => self.comp = None,
-                    Err(e) => msg = Some(Err(e.to_string())),
+                    Err(e) => msg = Some(Err(crate::texto::erro(&e))),
                 }
             }
         });
@@ -597,7 +597,7 @@ impl Estado {
                         ],
                     )
                 })
-                .map_err(|e| e.to_string()),
+                .map_err(|e| crate::texto::erro(&e)),
         )
     }
 }

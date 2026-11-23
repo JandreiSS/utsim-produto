@@ -433,7 +433,7 @@ impl Estado {
         if let Some(pai) = novo_pai
             && let Err(e) = p.definir_pai(id, pai)
         {
-            msg = Some(Err(e.to_string()));
+            msg = Some(Err(crate::texto::erro(&e)));
         }
         if novo_id_spec {
             let nid = p.novo_id();
@@ -461,7 +461,7 @@ impl Estado {
                     msg = Some(Ok(fx("req-registrado", &[("versao", (v as i64).into())])));
                     self.resumo.clear();
                 }
-                Err(e) => msg = Some(Err(e.to_string())),
+                Err(e) => msg = Some(Err(crate::texto::erro(&e))),
             }
         }
         if excluir {
@@ -508,6 +508,7 @@ impl Estado {
             .map(|r| (r.id, format!("{} {}", r.codigo, r.titulo)))
             .collect();
         let mut decidir = None;
+        let mut apagar = None;
         for m in &mut p.mudancas {
             let aberto = m.estado == EstadoPedido::Aberto;
             egui::CollapsingHeader::new(format!(
@@ -571,13 +572,31 @@ impl Estado {
                         ],
                     ));
                 }
+                // Aberto ou rejeitado sai; aprovado fica no histórico dos requisitos.
+                if m.estado != EstadoPedido::Aprovado
+                    && utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                        ui,
+                        tx("pm-excluir"),
+                        tx("pm-excluir_aviso"),
+                        ("pm_excluir", m.id),
+                    )
+                {
+                    apagar = Some((m.id, m.codigo.clone()));
+                }
             });
+        }
+        if let Some((id, codigo)) = apagar {
+            msg = Some(
+                p.remover_pedido(id)
+                    .map(|_| fx("pm-excluido", &[("codigo", sx(codigo))]))
+                    .map_err(|e| crate::texto::erro(&e)),
+            );
         }
         if let Some((id, aprovar)) = decidir {
             msg = Some(
                 p.decidir_pedido(id, aprovar, autor, &hoje())
                     .map(|_| tx("pm-decisao_registrada").to_string())
-                    .map_err(|e| e.to_string()),
+                    .map_err(|e| crate::texto::erro(&e)),
             );
         }
         msg
@@ -924,7 +943,7 @@ impl Estado {
         };
         Some(
             r.map(|_| tx("req-movido").to_string())
-                .map_err(|e| e.to_string()),
+                .map_err(|e| crate::texto::erro(&e)),
         )
     }
 }

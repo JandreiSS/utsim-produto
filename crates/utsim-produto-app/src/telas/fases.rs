@@ -7,7 +7,7 @@ use eframe::egui::{
 };
 use utsim_produto_core::Projeto;
 use utsim_produto_core::assinaturas::{self, Aprovacao, Papel, Selado, Situacao};
-use utsim_produto_core::fases::{Aprovador, Decisao, Entrega, Fase, ItemChecklist, ModeloFases};
+use utsim_produto_core::fases::{Aprovador, Decisao, Entrega, ItemChecklist, ModeloFases};
 
 use super::Msg;
 use crate::COR_APP;
@@ -64,17 +64,16 @@ impl Estado {
             match b {
                 Some(0) => p.fases = crate::app::fases_padrao(),
                 Some(1) => p.fases = crate::app::fases_apqp(),
-                Some(2) => p.fases.fases.push(Fase {
-                    nome: fx("fas-fase_n", &[("n", 1i64.into())]),
-                    ..Default::default()
-                }),
+                Some(2) => {
+                    p.fases.nova_fase(&fx("fas-fase_n", &[("n", 1i64.into())]));
+                }
                 _ => {}
             }
             return None;
         }
         if let Some((de, para)) = self.linha_do_tempo(ui, &p.fases) {
             if let Err(e) = p.fases.mover(de, para) {
-                msg = Some(Err(e.to_string()));
+                msg = Some(Err(crate::texto::erro(&e)));
             } else {
                 self.sel = Some(para);
             }
@@ -83,10 +82,8 @@ impl Estado {
         let m = &mut p.fases;
         ui.horizontal(|ui| {
             if ui.button(format!("+ {}", tx("fas-nova_fase"))).clicked() {
-                m.fases.push(Fase {
-                    nome: fx("fas-fase_n", &[("n", ((m.fases.len() + 1) as i64).into())]),
-                    ..Default::default()
-                });
+                let nome = fx("fas-fase_n", &[("n", ((m.fases.len() + 1) as i64).into())]);
+                self.sel = Some(m.nova_fase(&nome));
             }
             if pode_trocar {
                 ui.separator();
@@ -116,14 +113,29 @@ impl Estado {
             ui.label(RichText::new(tx("fas-dica_arrastar")).weak().small());
         });
         if m.encerrado {
-            ui.colored_label(
-                if m.concluido() { VERDE } else { VERMELHO },
-                if m.concluido() {
-                    tx("fas-projeto_concluido")
-                } else {
-                    tx("fas-projeto_parado")
-                },
-            );
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    if m.concluido() { VERDE } else { VERMELHO },
+                    if m.concluido() {
+                        tx("fas-projeto_concluido")
+                    } else {
+                        tx("fas-projeto_parado")
+                    },
+                );
+                if utsim_ui_tema::campos::botao_confirmado_com_aviso(
+                    ui,
+                    tx("fas-reabrir"),
+                    tx("fas-reabrir_aviso"),
+                    "reabrir_projeto",
+                ) {
+                    msg = Some(
+                        m.reabrir(autor, &hoje(), "")
+                            .map(|_| tx("fas-reaberto").to_string())
+                            .map_err(|e| crate::texto::erro(&e)),
+                    );
+                    self.sel = None;
+                }
+            });
         }
         ui.add_space(10.0);
         let i = self
@@ -164,7 +176,7 @@ impl Estado {
         let nome_fase = m.fases[i].nome.clone();
         let base = Aprovacao {
             projeto: nome_projeto,
-            fase: i,
+            fase: m.id_fase(i),
             nome_fase,
             pessoa: autor.to_string(),
             papel: Papel::Aprovador { aprovou: true },
@@ -310,7 +322,7 @@ impl Estado {
                             }
                             let eu = !autor.trim().is_empty()
                                 && a.nome.trim().to_lowercase() == autor.trim().to_lowercase();
-                            if let Some(s) = assinaturas::do_aprovador(&selos, i, &a.nome) {
+                            if let Some(s) = assinaturas::do_aprovador(&selos, base.fase, &a.nome) {
                                 selo(ui, s, &situacao_aprovador(s, &base));
                             } else if eu
                                 && a.aprovou == Some(true)
@@ -457,7 +469,7 @@ impl Estado {
                                             self.justificativa.clear();
                                             self.sel = None;
                                         }
-                                        Err(e) => msg = Some(Err(e.to_string())),
+                                        Err(e) => msg = Some(Err(crate::texto::erro(&e))),
                                     }
                                 }
                             }
@@ -466,10 +478,9 @@ impl Estado {
             });
         });
         if remover {
-            let m = &mut p.fases;
-            m.fases.remove(i);
-            if m.atual > i {
-                m.atual -= 1;
+            match p.fases.remover(i) {
+                Ok(f) => msg = Some(Ok(fx("fas-removida", &[("nome", sx(f.nome))]))),
+                Err(e) => msg = Some(Err(crate::texto::erro(&e))),
             }
             self.sel = None;
         }
@@ -494,7 +505,7 @@ impl Estado {
             }
             ui.horizontal(|ui| {
                 ui.label(linha);
-                if let Some(s) = assinaturas::da_decisao(&selos, d) {
+                if let Some(s) = assinaturas::da_decisao(&selos, d, m) {
                     selo(ui, s, &assinaturas::situacao(s, m));
                 }
             });
@@ -715,6 +726,7 @@ impl Estado {
                         Some(Decisao::Seguir) => VERDE,
                         Some(Decisao::Segurar | Decisao::Voltar) => AMARELO,
                         Some(Decisao::Parar) => VERMELHO,
+                        Some(Decisao::Reabrir) => crate::visual::AZUL,
                         None => fraco,
                     };
                     let h = 7.0;

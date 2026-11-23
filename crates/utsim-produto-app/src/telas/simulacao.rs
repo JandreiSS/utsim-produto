@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText, Ui};
 use utsim_produto_core::Projeto;
-use utsim_produto_core::simulacao::{self, Config, Linha, Mensagem};
+use utsim_produto_core::simulacao::{self, Linha, Mensagem};
 use utsim_ui_tema::arquivos::{self, Filtro, Tipo};
 
 use super::Msg;
@@ -15,8 +15,6 @@ use crate::widgets::titulo;
 
 #[derive(Default)]
 pub struct Estado {
-    pub cfg: Config,
-    pub destino: String,
     pub existente: String,
     pub avisos: Vec<Mensagem>,
 }
@@ -32,13 +30,16 @@ impl Estado {
     pub fn ui(&mut self, ui: &mut Ui, p: &mut Projeto, pasta: Option<&Path>) -> Msg {
         titulo(ui, tx("sim-titulo"), tx("sim-explicacao"));
         let mut msg = self.ligado(ui, p, pasta);
+        // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
+        let antes = p.simulacao.clone().unwrap_or_default();
+        let mut cfg = antes.clone();
         match p.linha() {
             Err(e) => {
                 ui.colored_label(Color32::from_rgb(250, 204, 89), erro(&e));
                 return None;
             }
             Ok(l) => {
-                diagrama(ui, &l, self.cfg.intervalo);
+                diagrama(ui, &l, cfg.intervalo);
                 ui.add_space(8.0);
                 ui.strong(tx("sim-linha"));
                 egui::Grid::new("linha")
@@ -81,7 +82,7 @@ impl Estado {
             .show(ui, |ui| {
                 ui.label(tx("sim-intervalo"));
                 ui.add(
-                    egui::DragValue::new(&mut self.cfg.intervalo)
+                    egui::DragValue::new(&mut cfg.intervalo)
                         .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(0.1)
                         .range(0.001..=f64::MAX),
@@ -89,7 +90,7 @@ impl Estado {
                 ui.end_row();
                 ui.label(tx("sim-duracao"));
                 ui.add(
-                    egui::DragValue::new(&mut self.cfg.duracao)
+                    egui::DragValue::new(&mut cfg.duracao)
                         .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(10.0)
                         .range(1.0..=f64::MAX),
@@ -97,43 +98,57 @@ impl Estado {
                 ui.end_row();
                 ui.label(tx("sim-aquecimento"));
                 ui.add(
-                    egui::DragValue::new(&mut self.cfg.aquecimento)
+                    egui::DragValue::new(&mut cfg.aquecimento)
                         .custom_parser(utsim_ui_tema::campos::ler_numero)
                         .speed(10.0)
                         .range(0.0..=f64::MAX),
                 );
                 ui.end_row();
                 ui.label(tx("sim-replicacoes"));
-                ui.add(egui::DragValue::new(&mut self.cfg.replicacoes).range(1..=1000));
+                ui.add(egui::DragValue::new(&mut cfg.replicacoes).range(1..=1000));
                 ui.end_row();
             });
 
         ui.add_space(10.0);
         ui.strong(tx("sim-gerar_titulo"));
-        if self.destino.is_empty()
-            && let Some(d) = pasta
-        {
-            self.destino = d
-                .join(format!("{}.ron", nome_arquivo(&p.nome)))
-                .display()
-                .to_string();
-        }
+        // Sem destino escolhido: o último modelo gerado, ou ao lado do projeto.
+        let padrao = p
+            .modelo
+            .clone()
+            .or_else(|| {
+                pasta.map(|d| {
+                    d.join(format!("{}.ron", nome_arquivo(&p.nome)))
+                        .display()
+                        .to_string()
+                })
+            })
+            .unwrap_or_default();
+        let mut destino = if cfg.destino.is_empty() {
+            padrao.clone()
+        } else {
+            cfg.destino.clone()
+        };
         arquivos::campo_com(
             ui,
-            &mut self.destino,
+            &mut destino,
             Tipo::Salvar,
             tx("sim-gerar_titulo"),
             &[filtro_ron()],
             420.0,
             &textos(),
         );
+        cfg.destino = if destino.trim() == padrao {
+            String::new()
+        } else {
+            destino.trim().to_string()
+        };
         if ui
             .button(tx("sim-gerar"))
             .on_hover_text(tx("sim-gerar_ajuda"))
             .clicked()
         {
-            let destino = PathBuf::from(self.destino.trim());
-            msg = Some(match simulacao::exportar(p, &self.cfg, &destino, pasta) {
+            let destino = PathBuf::from(destino.trim());
+            msg = Some(match simulacao::exportar(p, &cfg, &destino, pasta) {
                 Ok(avisos) => {
                     self.avisos = avisos;
                     p.modelo = Some(absoluto(&destino));
@@ -145,6 +160,9 @@ impl Estado {
                 }
                 Err(e) => Err(erro(&e)),
             });
+        }
+        if cfg != antes {
+            p.simulacao = Some(cfg);
         }
 
         ui.add_space(10.0);

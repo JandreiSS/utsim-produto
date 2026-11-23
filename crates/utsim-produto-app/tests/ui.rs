@@ -277,6 +277,11 @@ fn avisos_da_exportacao_nas_cinco_linguas() {
             assert!(!t.contains("exp-") && !t.contains('$'), "{i:?} {c}: {t}");
             vistos.push(t);
         }
+        for &c in Mensagem::REGRAS {
+            let m = Mensagem::nova(c, &[("id", "7"), ("codigo", "PM-001"), ("n", "2")]);
+            let t = utsim_produto_app::texto::regra(&m);
+            assert!(!t.contains("err-") && !t.contains('$'), "{i:?} {c}: {t}");
+        }
     }
     utsim_idiomas::definir_nesta_thread(None);
     // O português do núcleo (Display) também tem texto para cada chave.

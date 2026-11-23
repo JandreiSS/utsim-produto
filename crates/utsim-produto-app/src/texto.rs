@@ -49,7 +49,16 @@ pub fn sx(s: String) -> Valor<'static> {
 
 /// Um aviso ou erro da exportação na língua de agora (`exp-<chave>`).
 pub fn mensagem(m: &utsim_produto_core::simulacao::Mensagem) -> String {
-    let chave = format!("exp-{}", m.chave);
+    com_prefixo("exp", m)
+}
+
+/// Uma regra do projeto que recusou a mudança, na língua de agora (`err-<chave>`).
+pub fn regra(m: &utsim_produto_core::simulacao::Mensagem) -> String {
+    com_prefixo("err", m)
+}
+
+fn com_prefixo(prefixo: &str, m: &utsim_produto_core::simulacao::Mensagem) -> String {
+    let chave = format!("{prefixo}-{}", m.chave);
     let args: Vec<(&str, Valor)> = m.args.iter().map(|(k, v)| (*k, sx(v.clone()))).collect();
     fx(&chave, &args)
 }
@@ -58,6 +67,7 @@ pub fn mensagem(m: &utsim_produto_core::simulacao::Mensagem) -> String {
 pub fn erro(e: &utsim_produto_core::Erro) -> String {
     match e {
         utsim_produto_core::Erro::Exportacao(m) => mensagem(m),
+        utsim_produto_core::Erro::Aviso(m) => regra(m),
         _ => e.to_string(),
     }
 }

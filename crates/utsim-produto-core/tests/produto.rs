@@ -592,3 +592,126 @@ fn excluir_limpa_as_referencias() {
     assert_eq!(p.requisito(t).unwrap().especificacoes[0].item, None);
     assert!(p.item(bike).is_some());
 }
+
+/// Tirar uma fase adiante: as decisões das fases seguintes acompanham a nova posição; mover
+/// uma fase leva junto as decisões dela.
+#[test]
+fn remover_fase_reindexa_as_decisoes() {
+    let mut f = ModeloFases::padrao();
+    for i in 0..2 {
+        for c in &mut f.fases[i].checklist {
+            c.ok = true;
+        }
+        f.decidir(Decisao::Seguir, "Ana", "2026-11-23", "").unwrap();
+    }
+    assert_eq!(f.atual, 2);
+    f.decidir(Decisao::Voltar, "Ana", "2026-11-23", "rever")
+        .unwrap();
+    assert_eq!(f.atual, 1);
+    // Decisões nas fases 0, 1 e 2 (o "Voltar" ficou na fase 2, adiante da atual).
+    assert!(f.remover(1).is_err(), "a fase atual fica");
+    assert!(f.remover(2).is_err(), "fase com decisão fica");
+    assert!(f.remover(9).is_err());
+    let quarta = f.fases[4].nome.clone();
+    let tirada = f.remover(3).unwrap();
+    assert_eq!(tirada.nome, "Validação");
+    assert_eq!(f.fases.len(), 4);
+    assert_eq!(f.fases[3].nome, quarta);
+    let fases: Vec<_> = f.decisoes.iter().map(|d| d.fase).collect();
+    assert_eq!(fases, vec![0, 1, 2]);
+    // Mover a fase 2 para o fim leva a decisão dela junto.
+    let terceira = f.fases[2].nome.clone();
+    f.mover(2, 3).unwrap();
+    assert_eq!(f.fases[3].nome, terceira);
+    assert_eq!(f.decisoes[2].fase, 3);
+    assert_eq!(f.decisoes[2].decisao, Decisao::Voltar);
+}
+
+/// Depois de "Parar", dá para reabrir; a reabertura entra na linha do tempo.
+#[test]
+fn reabrir_depois_de_parar() {
+    let mut f = ModeloFases::padrao();
+    assert!(
+        f.reabrir("Ana", "2026-11-23", "").is_err(),
+        "não está encerrado"
+    );
+    f.decidir(Decisao::Parar, "Ana", "2026-11-23", "sem verba")
+        .unwrap();
+    assert!(
+        f.decidir(Decisao::Segurar, "Ana", "2026-11-23", "")
+            .is_err()
+    );
+    f.reabrir("Bia", "2026-11-24", "verba aprovada").unwrap();
+    assert!(!f.encerrado && !f.concluido());
+    assert_eq!(f.atual, 0);
+    let ultima = f.decisoes.last().unwrap();
+    assert_eq!(
+        (ultima.decisao, ultima.quem.as_str()),
+        (Decisao::Reabrir, "Bia")
+    );
+    f.decidir(Decisao::Segurar, "Bia", "2026-11-24", "")
+        .unwrap();
+    assert!(
+        f.decidir(Decisao::Reabrir, "Bia", "2026-11-24", "")
+            .is_err()
+    );
+}
+
+/// Um pedido aberto ou rejeitado sai; um aprovado fica no histórico.
+#[test]
+fn excluir_pedido_de_mudanca() {
+    let mut p = bicicleta();
+    let a = p.novo_requisito(TipoRequisito::Cliente, "Leve");
+    let errado = p.novo_pedido_mudanca("Aberto por engano", "Ana", "2026-11-23");
+    let aprovado = p.novo_pedido_mudanca("Mudar a massa", "Ana", "2026-11-23");
+    p.mudancas
+        .iter_mut()
+        .find(|m| m.id == aprovado)
+        .unwrap()
+        .requisitos = vec![a];
+    p.decidir_pedido(aprovado, true, "Bia", "2026-11-23")
+        .unwrap();
+    p.remover_pedido(errado).unwrap();
+    assert!(p.mudancas.iter().all(|m| m.id != errado));
+    assert!(p.remover_pedido(errado).is_err(), "já saiu");
+    match p.remover_pedido(aprovado) {
+        Err(utsim_produto_core::Erro::Aviso(m)) => assert_eq!(m.chave, "pedido_usado"),
+        r => panic!("{r:?}"),
+    }
+    assert_eq!(p.mudancas.len(), 1);
+}
+
+/// A corrida da simulação fica no projeto, e só depois que alguém mexe nela.
+#[test]
+fn a_corrida_fica_no_projeto() {
+    let mut p = bicicleta();
+    assert!(!p.para_json().contains("\"simulacao\""));
+    p.simulacao = Some(Config {
+        replicacoes: 12,
+        aquecimento: 600.0,
+        destino: "C:/modelos/bici.ron".into(),
+        ..Config::default()
+    });
+    let q = Projeto::de_json(&p.para_json()).unwrap();
+    assert_eq!(q.simulacao, p.simulacao);
+    // Um projeto de antes, sem o campo, abre com os padrões.
+    assert_eq!(q.simulacao.unwrap().intervalo, Config::default().intervalo);
+}
+
+/// As regras recusam com a chave do texto (o app traduz), e o `Display` dá o português.
+#[test]
+fn regras_respondem_com_chave() {
+    let mut p = bicicleta();
+    let bike = p.itens[0].id;
+    match p.adicionar_componente(bike, 9999, 1.0) {
+        Err(utsim_produto_core::Erro::Aviso(m)) => {
+            assert_eq!(m.chave, "item_nao_existe");
+            assert_eq!(m.to_string(), "o item #9999 não existe");
+        }
+        r => panic!("{r:?}"),
+    }
+    for &c in simulacao::Mensagem::REGRAS {
+        let t = simulacao::Mensagem::nova(c, &[]).to_string();
+        assert!(!t.is_empty() && t != c, "{c}: {t}");
+    }
+}

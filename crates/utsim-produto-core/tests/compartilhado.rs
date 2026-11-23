@@ -217,7 +217,7 @@ fn assinaturas_dos_portoes() {
         quem: "Beto".into(),
         justificativa: "ok".into(),
     };
-    assert!(assinaturas::da_decisao(&s, &r).is_some());
+    assert!(assinaturas::da_decisao(&s, &r, &p.fases).is_some());
 
     // A fase muda depois: a assinatura fica, avisando.
     p.fases.fases[0].checklist[0].ok = !p.fases.fases[0].checklist[0].ok;
@@ -283,4 +283,45 @@ fn campo_de_versao_mais_nova_nao_some() {
         "{:?}",
         ultimo_lote.ops
     );
+}
+
+/// Uma fase sai ou muda de lugar: a assinatura continua na mesma fase (pela identidade dela,
+/// também nos selos de antes, que guardam a posição).
+#[test]
+fn assinatura_segue_a_fase_quando_outra_sai() {
+    let dir = tempfile::tempdir().unwrap();
+    let raiz = dir.path();
+    let mut p = projeto();
+    let f = &p.fases.fases[3];
+    let nome = f.nome.clone();
+    let a = Aprovacao {
+        projeto: p.nome.clone(),
+        fase: p.fases.id_fase(3),
+        nome_fase: nome.clone(),
+        pessoa: "Ana".into(),
+        papel: Papel::Aprovador { aprovou: true },
+        data: "2026-11-23".into(),
+        conteudo: assinaturas::resumo_fase(f),
+    };
+    assert_eq!(a.fase, 3, "sem identidade ainda, vale a posição");
+    assinaturas::assinar(raiz, &chave(1), &a, 10).unwrap();
+    let s = assinaturas::ler(raiz);
+
+    p.fases.remover(2).unwrap();
+    assert_eq!(p.fases.fases[2].nome, nome);
+    let selo = assinaturas::do_aprovador(&s, p.fases.id_fase(2), "Ana").unwrap();
+    assert_eq!(assinaturas::situacao(selo, &p.fases), Situacao::Valida);
+    assert!(assinaturas::do_aprovador(&s, p.fases.id_fase(3), "Ana").is_none());
+
+    p.fases.mover(2, 3).unwrap();
+    assert_eq!(p.fases.fases[3].nome, nome);
+    let selo = assinaturas::do_aprovador(&s, p.fases.id_fase(3), "Ana").unwrap();
+    assert_eq!(assinaturas::situacao(selo, &p.fases), Situacao::Valida);
+
+    // Uma fase nova não herda a identidade de uma que saiu, nem depois de gravar e abrir.
+    let q = Projeto::de_json(&p.para_json()).unwrap();
+    let mut m = q.fases;
+    let n = m.nova_fase("Pós-venda");
+    assert_eq!(m.id_fase(n), 5);
+    assert!(assinaturas::do_aprovador(&s, m.id_fase(n), "Ana").is_none());
 }

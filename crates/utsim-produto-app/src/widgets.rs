@@ -72,6 +72,7 @@ pub fn nome_decisao(d: Decisao) -> &'static str {
         Decisao::Segurar => "decisao-segurar",
         Decisao::Voltar => "decisao-voltar",
         Decisao::Parar => "decisao-parar",
+        Decisao::Reabrir => "decisao-reabrir",
     })
 }
 

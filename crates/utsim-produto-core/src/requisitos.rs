@@ -364,7 +364,7 @@ impl Projeto {
         if let Some(p) = pai
             && !self.pode_ser_pai(filho, p)
         {
-            return Err(Erro::Regra("o requisito ficaria abaixo dele mesmo".into()));
+            return Err(crate::regra("requisito_ciclo", &[]));
         }
         if let Some(r) = self.requisito_mut(filho) {
             r.pai = pai;
@@ -380,14 +380,14 @@ impl Projeto {
         }
         let pai = self
             .requisito(alvo)
-            .ok_or_else(|| Erro::Regra(format!("requisito #{alvo} não existe")))?
+            .ok_or_else(|| crate::regra("requisito_nao_existe", &[("id", &alvo.to_string())]))?
             .pai;
         self.definir_pai(id, pai)?;
         let k = self
             .requisitos
             .iter()
             .position(|r| r.id == id)
-            .ok_or_else(|| Erro::Regra(format!("requisito #{id} não existe")))?;
+            .ok_or_else(|| crate::regra("requisito_nao_existe", &[("id", &id.to_string())]))?;
         let r = self.requisitos.remove(k);
         let j = self
             .requisitos
@@ -415,12 +415,9 @@ impl Projeto {
         });
         let r = self
             .requisito_mut(id)
-            .ok_or_else(|| Erro::Regra(format!("requisito #{id} não existe")))?;
+            .ok_or_else(|| crate::regra("requisito_nao_existe", &[("id", &id.to_string())]))?;
         if r.estado.congelado() && !autorizado {
-            return Err(Erro::Regra(format!(
-                "{} já está aprovado: a alteração precisa de um pedido de mudança aprovado",
-                r.codigo
-            )));
+            return Err(crate::regra("requisito_aprovado", &[("codigo", &r.codigo)]));
         }
         r.versao += 1;
         r.historico.push(Mudanca {
@@ -460,6 +457,25 @@ impl Projeto {
         trocas
     }
 
+    /// Apaga um pedido de mudança aberto ou rejeitado. Um aprovado já está no histórico dos
+    /// requisitos que mudou e fica como registro.
+    pub fn remover_pedido(&mut self, id: Id) -> Result<(), Erro> {
+        let p = self
+            .mudancas
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| crate::regra("pedido_nao_existe", &[("id", &id.to_string())]))?;
+        let usado = self
+            .requisitos
+            .iter()
+            .any(|r| r.historico.iter().any(|h| h.pedido == Some(id)));
+        if p.estado == EstadoPedido::Aprovado || usado {
+            return Err(crate::regra("pedido_usado", &[("codigo", &p.codigo)]));
+        }
+        self.mudancas.retain(|m| m.id != id);
+        Ok(())
+    }
+
     /// Um pedido de mudança novo, aberto.
     pub fn novo_pedido_mudanca(&mut self, titulo: &str, autor: &str, data: &str) -> Id {
         let id = self.novo_id();
@@ -488,9 +504,9 @@ impl Projeto {
             .mudancas
             .iter_mut()
             .find(|m| m.id == id)
-            .ok_or_else(|| Erro::Regra(format!("pedido #{id} não existe")))?;
+            .ok_or_else(|| crate::regra("pedido_nao_existe", &[("id", &id.to_string())]))?;
         if p.estado != EstadoPedido::Aberto {
-            return Err(Erro::Regra(format!("{} já foi decidido", p.codigo)));
+            return Err(crate::regra("pedido_decidido", &[("codigo", &p.codigo)]));
         }
         p.estado = if aprovar {
             EstadoPedido::Aprovado

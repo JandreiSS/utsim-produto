@@ -163,7 +163,7 @@ pub fn portao(
                         a.nome.clone(),
                         a.aprovou.map_or("—".into(), sim_nao),
                         a.data.clone(),
-                        situacao(assinaturas::do_aprovador(selos, i, &a.nome), p),
+                        situacao(assinaturas::do_aprovador(selos, m.id_fase(i), &a.nome), p),
                     ]
                 })
                 .collect(),
@@ -193,7 +193,7 @@ pub fn portao(
                         crate::widgets::nome_decisao(d.decisao).into(),
                         d.quem.clone(),
                         d.justificativa.clone(),
-                        situacao(assinaturas::da_decisao(selos, d), p),
+                        situacao(assinaturas::da_decisao(selos, d, m), p),
                     ]
                 })
                 .collect(),
