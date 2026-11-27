@@ -108,7 +108,7 @@ impl Estado {
                         .show(ui, |ui| {
                             widgets::rotulo(ui, tx("rot-sequencia"), tx("rot-sequencia_ajuda"));
                             ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut o.sequencia).range(0..=99_999));
+                                ui.add(crate::widgets::arrasto(&mut o.sequencia).range(0..=99_999));
                                 ui.label(tx("rot-nome"));
                                 ui.add_sized(
                                     [220.0, 22.0],
@@ -128,7 +128,7 @@ impl Estado {
                                     tx("rot-capacidade"),
                                     tx("rot-capacidade_ajuda"),
                                 );
-                                ui.add(egui::DragValue::new(&mut o.capacidade).range(1..=1000));
+                                ui.add(crate::widgets::arrasto(&mut o.capacidade).range(1..=1000));
                             });
                             ui.end_row();
                             widgets::rotulo(ui, tx("rot-tempo"), tx("rot-tempo_ajuda"));
@@ -265,11 +265,7 @@ impl Estado {
                     ui.push_id(("cn", c.id), |ui| {
                         ui.add_sized([130.0, 22.0], egui::TextEdit::singleline(&mut c.nome))
                     });
-                    ui.add(
-                        egui::DragValue::new(&mut c.nominal)
-                            .custom_parser(utsim_ui_tema::campos::ler_numero)
-                            .speed(0.01),
-                    );
+                    ui.add(crate::widgets::arrasto(&mut c.nominal).speed(0.01));
                     widgets::numero_opcional(ui, ("cl", c.id), &mut c.lie, 70.0);
                     widgets::numero_opcional(ui, ("cu", c.id), &mut c.lse, 70.0);
                     ui.push_id(("cun", c.id), |ui| {
@@ -309,8 +305,7 @@ impl Estado {
                             }
                         });
                     ui.add(
-                        egui::DragValue::new(&mut c.desvio)
-                            .custom_parser(utsim_ui_tema::campos::ler_numero)
+                        crate::widgets::arrasto(&mut c.desvio)
                             .speed(0.001)
                             .range(0.0..=f64::MAX),
                     )

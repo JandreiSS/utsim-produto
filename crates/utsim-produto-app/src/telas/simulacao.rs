@@ -95,30 +95,27 @@ impl Estado {
             .show(ui, |ui| {
                 ui.label(tx("sim-intervalo"));
                 ui.add(
-                    egui::DragValue::new(&mut cfg.intervalo)
-                        .custom_parser(utsim_ui_tema::campos::ler_numero)
+                    crate::widgets::arrasto(&mut cfg.intervalo)
                         .speed(0.1)
                         .range(0.001..=f64::MAX),
                 );
                 ui.end_row();
                 ui.label(tx("sim-duracao"));
                 ui.add(
-                    egui::DragValue::new(&mut cfg.duracao)
-                        .custom_parser(utsim_ui_tema::campos::ler_numero)
+                    crate::widgets::arrasto(&mut cfg.duracao)
                         .speed(10.0)
                         .range(1.0..=f64::MAX),
                 );
                 ui.end_row();
                 ui.label(tx("sim-aquecimento"));
                 ui.add(
-                    egui::DragValue::new(&mut cfg.aquecimento)
-                        .custom_parser(utsim_ui_tema::campos::ler_numero)
+                    crate::widgets::arrasto(&mut cfg.aquecimento)
                         .speed(10.0)
                         .range(0.0..=f64::MAX),
                 );
                 ui.end_row();
                 ui.label(tx("sim-replicacoes"));
-                ui.add(egui::DragValue::new(&mut cfg.replicacoes).range(1..=1000));
+                ui.add(crate::widgets::arrasto(&mut cfg.replicacoes).range(1..=1000));
                 ui.end_row();
             });
 
@@ -156,7 +153,7 @@ impl Estado {
             destino.trim().to_string()
         };
         if ui
-            .button(tx("sim-gerar"))
+            .add(utsim_ui_tema::widgets::primary(tx("sim-gerar")))
             .on_hover_text(tx("sim-gerar_ajuda"))
             .clicked()
         {

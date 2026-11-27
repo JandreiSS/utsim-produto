@@ -108,7 +108,10 @@ pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Tela> {
     ui.strong(tx("vis-passos"));
     ui.add_space(4.0);
     let mut ir = None;
-    for (k, passo) in passos(p).into_iter().enumerate() {
+    let passos = passos(p);
+    // O primeiro passo ainda vazio é o próximo a fazer: só ele leva o botão principal.
+    let proximo = passos.iter().position(|x| x.quantos == 0);
+    for (k, passo) in passos.into_iter().enumerate() {
         let feito = passo.quantos > 0;
         egui::Frame::new()
             .fill(tinta(if feito { 14 } else { 6 }))
@@ -136,7 +139,12 @@ pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Tela> {
                         } else {
                             tx("vis-comecar")
                         };
-                        if ui.button(botao).clicked() {
+                        let botao = if proximo == Some(k) {
+                            utsim_ui_tema::widgets::primary(botao)
+                        } else {
+                            egui::Button::new(botao)
+                        };
+                        if ui.add(botao).clicked() {
                             ir = Some(passo.tela);
                         }
                         let situacao = match (&passo.situacao, feito) {

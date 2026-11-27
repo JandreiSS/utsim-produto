@@ -199,8 +199,7 @@ impl Estado {
                             });
                         ui.label(nome);
                         ui.add(
-                            egui::DragValue::new(&mut c.quantidade)
-                                .custom_parser(utsim_ui_tema::campos::ler_numero)
+                            crate::widgets::arrasto(&mut c.quantidade)
                                 .speed(0.1)
                                 .range(0.0001..=f64::MAX),
                         );
@@ -263,8 +262,7 @@ impl Estado {
                 self.comp_qtd = 1.0;
             }
             ui.add(
-                egui::DragValue::new(&mut self.comp_qtd)
-                    .custom_parser(utsim_ui_tema::campos::ler_numero)
+                crate::widgets::arrasto(&mut self.comp_qtd)
                     .speed(0.1)
                     .range(0.0001..=f64::MAX),
             );
@@ -361,8 +359,7 @@ impl Estado {
                             ui.label(tx("var-demanda"));
                             ui.horizontal(|ui| {
                                 ui.add(
-                                    egui::DragValue::new(&mut v.demanda)
-                                        .custom_parser(utsim_ui_tema::campos::ler_numero)
+                                    crate::widgets::arrasto(&mut v.demanda)
                                         .speed(0.1)
                                         .range(0.0..=f64::MAX),
                                 );
@@ -452,8 +449,7 @@ impl Estado {
                                 c.item = x;
                             }
                             ui.add(
-                                egui::DragValue::new(&mut c.quantidade)
-                                    .custom_parser(utsim_ui_tema::campos::ler_numero)
+                                crate::widgets::arrasto(&mut c.quantidade)
                                     .speed(0.1)
                                     .range(0.0001..=f64::MAX),
                             );

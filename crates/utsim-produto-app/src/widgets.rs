@@ -241,12 +241,7 @@ pub fn distribuicao(ui: &mut Ui, id: impl egui::AsIdSalt, d: &mut Dist) -> bool 
         let mut campo = |ui: &mut Ui, rotulo: &str, v: &mut f64| {
             ui.label(RichText::new(rotulo).weak());
             mudou |= ui
-                .add(
-                    egui::DragValue::new(v)
-                        .custom_parser(utsim_ui_tema::campos::ler_numero)
-                        .speed(0.1)
-                        .range(0.0..=f64::MAX),
-                )
+                .add(arrasto(v).speed(0.1).range(0.0..=f64::MAX))
                 .changed();
         };
         match d {
@@ -406,4 +401,14 @@ pub fn tecla_excluir(
     {
         *confirmar = Some(id);
     }
+}
+
+/// Um campo numérico de arrastar que mostra e lê a vírgula decimal da língua em uso
+/// ("2,5" em português), como o resto das telas. Aceita ponto ou vírgula ao digitar.
+pub fn arrasto<N: egui::emath::Numeric>(v: &mut N) -> egui::DragValue<'_> {
+    egui::DragValue::new(v)
+        .custom_formatter(|n, casas| {
+            utsim_idiomas::marca_decimal(&egui::emath::format_with_decimals_in_range(n, casas))
+        })
+        .custom_parser(utsim_ui_tema::campos::ler_numero)
 }

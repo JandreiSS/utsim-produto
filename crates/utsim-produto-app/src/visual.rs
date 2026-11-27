@@ -60,8 +60,8 @@ pub fn estado_vazio(
                     ui.horizontal_wrapped(|ui| {
                         for (k, b) in botoes.iter().enumerate() {
                             let botao = if k == 0 {
-                                egui::Button::new(egui::RichText::new(*b).color(Color32::WHITE))
-                                    .fill(COR_APP)
+                                // O botão principal da família, na cor do app.
+                                utsim_ui_tema::widgets::primary(b)
                             } else {
                                 egui::Button::new(*b)
                             };
