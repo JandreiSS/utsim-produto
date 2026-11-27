@@ -562,6 +562,7 @@ impl Projeto {
                         asset: None,
                         labels: Default::default(),
                         text_labels: Default::default(),
+                        mass_kg: None,
                     });
                     avisos.push(Mensagem::nova("tipo_novo", &[("tipo", &n)]));
                     modelo.item_types.len() - 1

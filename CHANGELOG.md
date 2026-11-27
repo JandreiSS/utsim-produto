@@ -5,6 +5,13 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 
 ## [Não lançado]
 
+### Corrigido
+- O pé da barra lateral passa a ser o da família (`Barra::mostrar_com_pe`, família v0.2.2), no lugar do painel feito no app.
+- Para a simulação: uma linha diz em que unidade ficam o intervalo, a duração e o aquecimento. O núcleo passa os tempos como estão e o modelo não fixa a unidade, então a tela pede a mesma unidade dos roteiros em tudo; a dica do tempo de processo, nos roteiros, diz o mesmo.
+
+### Alterado
+- Usa a família pela tag v0.2.2 (era a v0.1.1).
+
 ### Alterado
 - Repositório próprio, separado do monorepo da família UTSim; usa a família pela tag v0.1.0.
 - Consistência com a família: na Visão geral, o próximo passo a fazer leva o botão principal (na cor do app); "Gerar modelo" e o primeiro botão das telas vazias também. Os campos numéricos de arrastar mostram a vírgula decimal da língua ("2,5"), como as tabelas, e aceitam ponto ou vírgula.

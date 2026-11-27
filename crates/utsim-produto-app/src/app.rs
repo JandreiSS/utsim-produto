@@ -1102,34 +1102,8 @@ impl App {
         if !self.config.autor.is_empty() {
             linhas.push(self.config.autor.clone());
         }
-        // O pé primeiro, num painel próprio: a barra comum ocupa o resto da altura.
-        egui::Panel::bottom("pe_da_barra")
-            .frame(egui::Frame::NONE)
-            .show_separator_line(false)
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                if self.pasta.is_some() {
-                    ui.horizontal(|ui| {
-                        if ui
-                            .button(tx("app-gravar_revisao"))
-                            .on_hover_text(tx("app-gravar_revisao_ajuda"))
-                            .clicked()
-                        {
-                            self.gravar_revisao();
-                        }
-                        ui.label(RichText::new(tx("app-atalhos")).small().weak())
-                            .on_hover_text(tx("app-atalhos_ajuda"));
-                    });
-                    ui.add_space(4.0);
-                }
-                let mut i = utsim_idiomas::atual();
-                if utsim_idiomas::seletor(ui, "idioma", &mut i) {
-                    utsim_idiomas::definir(i);
-                    self.config.idioma = Some(i.codigo().to_string());
-                    self.config.gravar(self.arquivo_config.as_deref());
-                }
-                ui.add_space(6.0);
-            });
+        // O pé da barra da família: Gravar revisão, os atalhos e a língua.
+        let mut tela = self.tela;
         Barra {
             nome: TITULO,
             cor: COR_APP,
@@ -1137,7 +1111,29 @@ impl App {
             linhas: &linhas,
             grupos: &grupos,
         }
-        .mostrar(ui, &mut self.tela);
+        .mostrar_com_pe(ui, &mut tela, |ui| {
+            if self.pasta.is_some() {
+                ui.horizontal(|ui| {
+                    if ui
+                        .button(tx("app-gravar_revisao"))
+                        .on_hover_text(tx("app-gravar_revisao_ajuda"))
+                        .clicked()
+                    {
+                        self.gravar_revisao();
+                    }
+                    ui.label(RichText::new(tx("app-atalhos")).small().weak())
+                        .on_hover_text(tx("app-atalhos_ajuda"));
+                });
+                ui.add_space(4.0);
+            }
+            let mut i = utsim_idiomas::atual();
+            if utsim_idiomas::seletor(ui, "idioma", &mut i) {
+                utsim_idiomas::definir(i);
+                self.config.idioma = Some(i.codigo().to_string());
+                self.config.gravar(self.arquivo_config.as_deref());
+            }
+        });
+        self.tela = tela;
     }
 
     /// Os atalhos: Ctrl+S salva, Ctrl+Shift+S é o "Salvar como", Ctrl+R grava uma revisão,

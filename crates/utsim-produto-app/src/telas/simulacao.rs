@@ -118,6 +118,8 @@ impl Estado {
                 ui.add(crate::widgets::arrasto(&mut cfg.replicacoes).range(1..=1000));
                 ui.end_row();
             });
+        // O núcleo passa os tempos como estão: o modelo não tem unidade fixa.
+        ui.label(RichText::new(tx("sim-unidade_tempo")).weak());
 
         ui.add_space(10.0);
         ui.strong(tx("sim-gerar_titulo"));
