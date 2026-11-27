@@ -835,7 +835,7 @@ impl Estado {
             p.text(
                 pos2(xc, barra.top() - 2.0),
                 Align2::CENTER_BOTTOM,
-                format!("{:.0}%", rel[t]),
+                format!("{:.0} %", rel[t]),
                 pequena.clone(),
                 if primeiro { Color32::WHITE } else { fraco },
             );

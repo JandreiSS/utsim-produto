@@ -19,8 +19,6 @@ app-grupo_simulacao = Simulation
 app-simulacao = For the simulation
 app-fase_atual = Phase: { $fase }
 app-nao_abriu = Could not open { $pasta }: { $erro }
-app-gravado = saved
-app-gravando = saving…
 app-revisao_n = revision { $n }
 app-revisao_gravada = Revision { $n } saved.
 app-gravar_revisao = Save revision
@@ -196,7 +194,7 @@ pm-decisao_registrada = Decision recorded.
 
 ras-titulo = Traceability
 ras-explicacao = Requirement → specification → verification. Click a requirement to edit it.
-ras-cobertura = Verified: { $pct }%
+ras-cobertura = Verified: { $pct } %
 ras-sem_spec = Without specification: { $n }
 ras-sem_verif = Specifications without verification: { $n }
 ras-com_falha = With failures: { $n }
@@ -337,7 +335,7 @@ var-vazio = No variants: the simulation uses each product as it is.
 var-nome = Name
 var-produto = Product
 var-demanda = Demand
-var-pct = { $pct }% of demand
+var-pct = { $pct } % of demand
 var-trocas = Swaps
 var-tirar = (remove)
 var-nova_troca = New swap
@@ -507,9 +505,9 @@ ex-diretoria = Board
 sim-chegada = Arrival
 sim-a_cada = every { $t }
 sim-saida = Exit
-sim-carga = load { $pct }%
+sim-carga = load { $pct } %
 sim-gargalo = bottleneck
-sim-carga_ajuda = The load is estimated from the mean times, weighted by demand, over the capacity and the time between arrivals. Above 100%, the queue grows without limit; the simulation shows the variation.
+sim-carga_ajuda = The load is estimated from the mean times, weighted by demand, over the capacity and the time between arrivals. Above 100 %, the queue grows without limit; the simulation shows the variation.
 
 ## rodada de acabamento
 

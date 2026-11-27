@@ -19,8 +19,6 @@ app-grupo_simulacao = Simulação
 app-simulacao = Para a simulação
 app-fase_atual = Fase: { $fase }
 app-nao_abriu = Não foi possível abrir { $pasta }: { $erro }
-app-gravado = gravado
-app-gravando = gravando…
 app-revisao_n = revisão { $n }
 app-revisao_gravada = Revisão { $n } gravada.
 app-gravar_revisao = Gravar revisão
@@ -196,7 +194,7 @@ pm-decisao_registrada = Decisão registrada.
 
 ras-titulo = Rastreabilidade
 ras-explicacao = Requisito → especificação → verificação. Clique num requisito para editar.
-ras-cobertura = Verificados: { $pct }%
+ras-cobertura = Verificados: { $pct } %
 ras-sem_spec = Sem especificação: { $n }
 ras-sem_verif = Especificações sem verificação: { $n }
 ras-com_falha = Com falha: { $n }
@@ -337,7 +335,7 @@ var-vazio = Nenhuma variante: a simulação usa cada produto como está.
 var-nome = Nome
 var-produto = Produto
 var-demanda = Demanda
-var-pct = { $pct }% da demanda
+var-pct = { $pct } % da demanda
 var-trocas = Trocas
 var-tirar = (tirar)
 var-nova_troca = Nova troca
@@ -413,7 +411,7 @@ sim-filtro_ron = Modelo do UTSim (.ron)
 
 app-atalhos = Atalhos
 app-atalhos_ajuda = Ctrl+S salva. Ctrl+Shift+S salva como. Ctrl+R grava uma revisão. Ctrl+Z desfaz; Ctrl+Y ou Ctrl+Shift+Z refaz. Ctrl+1 a Ctrl+9 trocam de tela, na ordem da barra.
-app-gravado_agora = Gravado.
+app-gravado_agora = Salvo.
 app-carregar_exemplo = Carregar o exemplo da bicicleta
 ab-fases = Fases
 req-vazio_titulo = Escreva o primeiro requisito
@@ -507,9 +505,9 @@ ex-diretoria = Diretoria
 sim-chegada = Chegada
 sim-a_cada = a cada { $t }
 sim-saida = Saída
-sim-carga = carga { $pct }%
+sim-carga = carga { $pct } %
 sim-gargalo = gargalo
-sim-carga_ajuda = A carga é estimada pela média dos tempos, pesada pela demanda, sobre a capacidade e o intervalo entre chegadas. Acima de 100%, a fila cresce sem parar; a simulação mostra a variação.
+sim-carga_ajuda = A carga é estimada pela média dos tempos, pesada pela demanda, sobre a capacidade e o intervalo entre chegadas. Acima de 100 %, a fila cresce sem parar; a simulação mostra a variação.
 
 ## rodada de acabamento
 

@@ -19,8 +19,6 @@ app-grupo_simulacao = Simulación
 app-simulacao = Para la simulación
 app-fase_atual = Fase: { $fase }
 app-nao_abriu = No se pudo abrir { $pasta }: { $erro }
-app-gravado = guardado
-app-gravando = guardando…
 app-revisao_n = revisión { $n }
 app-revisao_gravada = Revisión { $n } guardada.
 app-gravar_revisao = Guardar revisión
@@ -196,7 +194,7 @@ pm-decisao_registrada = Decisión registrada.
 
 ras-titulo = Trazabilidad
 ras-explicacao = Requisito → especificación → verificación. Haga clic en un requisito para editarlo.
-ras-cobertura = Verificados: { $pct }%
+ras-cobertura = Verificados: { $pct } %
 ras-sem_spec = Sin especificación: { $n }
 ras-sem_verif = Especificaciones sin verificación: { $n }
 ras-com_falha = Con falla: { $n }
@@ -337,7 +335,7 @@ var-vazio = Ninguna variante: la simulación usa cada producto tal como está.
 var-nome = Nombre
 var-produto = Producto
 var-demanda = Demanda
-var-pct = { $pct }% de la demanda
+var-pct = { $pct } % de la demanda
 var-trocas = Cambios
 var-tirar = (quitar)
 var-nova_troca = Nuevo cambio
@@ -507,9 +505,9 @@ ex-diretoria = Dirección
 sim-chegada = Llegada
 sim-a_cada = cada { $t }
 sim-saida = Salida
-sim-carga = carga { $pct }%
+sim-carga = carga { $pct } %
 sim-gargalo = cuello de botella
-sim-carga_ajuda = La carga se estima con el promedio de los tiempos, ponderado por la demanda, sobre la capacidad y el intervalo entre llegadas. Por encima de 100%, la cola crece sin parar; la simulación muestra la variación.
+sim-carga_ajuda = La carga se estima con el promedio de los tiempos, ponderado por la demanda, sobre la capacidad y el intervalo entre llegadas. Por encima de 100 %, la cola crece sin parar; la simulación muestra la variación.
 
 ## rodada de acabamento
 

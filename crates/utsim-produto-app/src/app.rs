@@ -1014,18 +1014,13 @@ impl App {
                 ui.separator();
             }
             if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
-                let gravado = self.salvo.as_ref() == Some(proj) && !self.por_gravar;
+                // "Salvo" ou "Não salvo" fica na barra do documento, em cima, como na família.
                 let nome = p.file_name().map_or_else(
                     || p.display().to_string(),
                     |n| n.to_string_lossy().into_owned(),
                 );
                 ui.label(RichText::new(nome).weak())
                     .on_hover_text(p.display().to_string());
-                if gravado {
-                    ui.colored_label(crate::visual::VERDE, tx("app-gravado"));
-                } else if self.automatico {
-                    ui.label(tx("app-gravando"));
-                }
                 if proj.revisao > 0 {
                     ui.label(
                         RichText::new(fx("app-revisao_n", &[("n", (proj.revisao as i64).into())]))
@@ -1107,6 +1102,34 @@ impl App {
         if !self.config.autor.is_empty() {
             linhas.push(self.config.autor.clone());
         }
+        // O pé primeiro, num painel próprio: a barra comum ocupa o resto da altura.
+        egui::Panel::bottom("pe_da_barra")
+            .frame(egui::Frame::NONE)
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                ui.add_space(4.0);
+                if self.pasta.is_some() {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .button(tx("app-gravar_revisao"))
+                            .on_hover_text(tx("app-gravar_revisao_ajuda"))
+                            .clicked()
+                        {
+                            self.gravar_revisao();
+                        }
+                        ui.label(RichText::new(tx("app-atalhos")).small().weak())
+                            .on_hover_text(tx("app-atalhos_ajuda"));
+                    });
+                    ui.add_space(4.0);
+                }
+                let mut i = utsim_idiomas::atual();
+                if utsim_idiomas::seletor(ui, "idioma", &mut i) {
+                    utsim_idiomas::definir(i);
+                    self.config.idioma = Some(i.codigo().to_string());
+                    self.config.gravar(self.arquivo_config.as_deref());
+                }
+                ui.add_space(6.0);
+            });
         Barra {
             nome: TITULO,
             cor: COR_APP,
@@ -1115,26 +1138,6 @@ impl App {
             grupos: &grupos,
         }
         .mostrar(ui, &mut self.tela);
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            let mut i = utsim_idiomas::atual();
-            if utsim_idiomas::seletor(ui, "idioma", &mut i) {
-                utsim_idiomas::definir(i);
-                self.config.idioma = Some(i.codigo().to_string());
-                self.config.gravar(self.arquivo_config.as_deref());
-            }
-            if self.pasta.is_some() {
-                ui.add_space(6.0);
-                if ui
-                    .button(tx("app-gravar_revisao"))
-                    .on_hover_text(tx("app-gravar_revisao_ajuda"))
-                    .clicked()
-                {
-                    self.gravar_revisao();
-                }
-                ui.label(RichText::new(tx("app-atalhos")).small().weak())
-                    .on_hover_text(tx("app-atalhos_ajuda"));
-            }
-        });
     }
 
     /// Os atalhos: Ctrl+S salva, Ctrl+Shift+S é o "Salvar como", Ctrl+R grava uma revisão,
