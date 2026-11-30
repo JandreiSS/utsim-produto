@@ -29,7 +29,16 @@ fn filtro_ron() -> Filtro {
 }
 
 impl Estado {
-    pub fn ui(&mut self, ui: &mut Ui, p: &mut Projeto, pasta: Option<&Path>) -> Msg {
+    /// `pasta` é a do projeto (vai no modelo, para o simulador voltar a ele); `saida` é
+    /// onde o modelo é gravado quando ninguém escolheu outro lugar (a pasta do projeto, ou a
+    /// pasta do arquivo do estudo).
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        p: &mut Projeto,
+        pasta: Option<&Path>,
+        saida: Option<&Path>,
+    ) -> Msg {
         titulo(ui, tx("sim-titulo"), tx("sim-explicacao"));
         let mut msg = self.ligado(ui, p, pasta);
         // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
@@ -38,16 +47,22 @@ impl Estado {
         match p.linha() {
             Err(e) => {
                 // Ainda não há linha: diz o que falta e leva até lá.
+                // O exemplo só cabe num documento ainda sem estrutura.
+                let mut botoes = vec![tx("app-estrutura"), tx("app-roteiros")];
+                if p.itens.is_empty() {
+                    botoes.push(tx("app-ver_exemplo"));
+                }
                 match crate::visual::estado_vazio(
                     ui,
                     utsim_ui_tema::abertura::Simbolo::Continuar,
                     tx("sim-falta_titulo"),
                     &erro(&e),
-                    &[tx("app-estrutura"), tx("app-roteiros")],
+                    &botoes,
                 ) {
                     Some(0) => self.ir_para = Some(crate::app::Tela::Estrutura),
                     Some(1) => self.ir_para = Some(crate::app::Tela::Roteiros),
-                    _ => {}
+                    Some(_) => crate::exemplo::da_ferramenta(p),
+                    None => {}
                 }
                 return msg;
             }
@@ -128,7 +143,7 @@ impl Estado {
             .modelo
             .clone()
             .or_else(|| {
-                pasta.map(|d| {
+                saida.map(|d| {
                     d.join(format!("{}.ron", nome_arquivo(&p.nome)))
                         .display()
                         .to_string()

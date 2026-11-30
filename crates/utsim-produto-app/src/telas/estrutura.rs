@@ -21,6 +21,8 @@ pub struct Estado {
     nova_variante: String,
     /// O item com a exclusão pedida, à espera da confirmação.
     confirmar_excluir: Option<Id>,
+    /// A tela pede para ir a outra (as variantes sem produto levam à estrutura).
+    pub ir_para: Option<crate::app::Tela>,
 }
 
 /// Uma lista de escolha de item.
@@ -80,14 +82,14 @@ impl Estado {
                 utsim_ui_tema::abertura::Simbolo::Novo,
                 tx("est-vazio_titulo"),
                 tx("est-vazio_texto"),
-                &[tx("est-primeiro_produto"), tx("app-carregar_exemplo")],
+                &[tx("est-primeiro_produto"), tx("app-ver_exemplo")],
             );
             match b {
                 Some(0) => {
                     let id = p.novo_item(tx("est-novo_produto"), TipoItem::Produto);
                     self.sel = Some(id);
                 }
-                Some(1) => crate::exemplo::bicicleta(p),
+                Some(1) => crate::exemplo::da_ferramenta(p),
                 _ => {}
             }
             return msg;
@@ -318,13 +320,29 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.variantes.is_empty() {
-            crate::visual::estado_vazio(
+            // Sem produto, o primeiro passo é a estrutura; com produto, a primeira variante
+            // nasce aqui mesmo.
+            if produtos.is_empty() {
+                if crate::visual::estado_vazio(
+                    ui,
+                    utsim_ui_tema::abertura::Simbolo::Pessoas,
+                    tx("var-vazio_titulo"),
+                    tx("var-sem_produto"),
+                    &[tx("app-estrutura")],
+                ) == Some(0)
+                {
+                    self.ir_para = Some(crate::app::Tela::Estrutura);
+                }
+            } else if crate::visual::estado_vazio(
                 ui,
                 utsim_ui_tema::abertura::Simbolo::Pessoas,
                 tx("var-vazio_titulo"),
                 tx("var-vazio"),
-                &[],
-            );
+                &[tx("var-primeira")],
+            ) == Some(0)
+            {
+                p.nova_variante(tx("var-nome_padrao"), produtos[0]);
+            }
             return;
         }
         let total: f64 = p.variantes.iter().map(|v| v.demanda.max(0.0)).sum();

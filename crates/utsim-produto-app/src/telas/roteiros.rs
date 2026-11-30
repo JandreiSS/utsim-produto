@@ -17,19 +17,34 @@ pub struct Estado {
     pub pedir: Option<(Id, String)>,
     /// A operação com a exclusão pedida, à espera da confirmação.
     confirmar_excluir: Option<Id>,
+    /// A tela pede para ir a outra (dar nome aos itens na estrutura).
+    pub ir_para: Option<crate::app::Tela>,
 }
 
 impl Estado {
     pub fn roteiros(&mut self, ui: &mut Ui, p: &mut Projeto) {
         titulo(ui, tx("rot-titulo"), tx("rot-explicacao"));
         if p.itens.is_empty() {
-            crate::visual::estado_vazio(
+            // Um roteiro é de um item: o primeiro nasce aqui mesmo, para não mandar a
+            // pessoa a outra tela antes de começar.
+            match crate::visual::estado_vazio(
                 ui,
                 utsim_ui_tema::abertura::Simbolo::Novo,
                 tx("rot-sem_itens_titulo"),
                 tx("rot-sem_itens"),
-                &[],
-            );
+                &[tx("rot-criar_item"), tx("app-ver_exemplo")],
+            ) {
+                Some(0) => {
+                    let id = p.novo_item(
+                        tx("est-novo_produto"),
+                        utsim_produto_core::TipoItem::Produto,
+                    );
+                    self.item = Some(id);
+                    self.nova_operacao(p, id);
+                }
+                Some(1) => crate::exemplo::da_ferramenta(p),
+                _ => {}
+            }
             return;
         }
         if self.item.is_none_or(|i| p.item(i).is_none()) {
@@ -52,13 +67,20 @@ impl Estado {
                     }
                 });
             if ui.button(widgets::mais(tx("rot-nova_operacao"))).clicked() {
-                let n = p.roteiro(item).len() + 1;
-                p.nova_operacao(
-                    item,
-                    &fx("rot-operacao_n", &[("n", (n as i64).into())]),
-                    "",
-                    Dist::Const(1.0),
-                );
+                self.nova_operacao(p, item);
+            }
+            // O nome do item muda aqui também: num estudo de roteiros, é o caminho curto.
+            if let Some(it) = p.item_mut(item) {
+                ui.add_space(8.0);
+                ui.label(RichText::new(tx("rot-nome_item")).weak());
+                ui.add_sized([180.0, 22.0], egui::TextEdit::singleline(&mut it.nome));
+            }
+            if ui
+                .button(tx("rot-itens"))
+                .on_hover_text(tx("rot-itens_ajuda"))
+                .clicked()
+            {
+                self.ir_para = Some(crate::app::Tela::Estrutura);
             }
         });
         ui.add_space(6.0);
@@ -72,13 +94,16 @@ impl Estado {
             .collect();
         ids.sort();
         if ids.is_empty() {
-            crate::visual::estado_vazio(
+            if crate::visual::estado_vazio(
                 ui,
                 utsim_ui_tema::abertura::Simbolo::Continuar,
                 tx("rot-vazio_titulo"),
                 tx("rot-vazio"),
-                &[],
-            );
+                &[tx("rot-nova_operacao")],
+            ) == Some(0)
+            {
+                self.nova_operacao(p, item);
+            }
             return;
         }
         let mut remover = None;
@@ -180,24 +205,56 @@ impl Estado {
         }
     }
 
+    /// Uma operação nova no fim do roteiro do item, de 10 em 10.
+    fn nova_operacao(&mut self, p: &mut Projeto, item: Id) {
+        let n = p.roteiro(item).len() + 1;
+        p.nova_operacao(
+            item,
+            &fx("rot-operacao_n", &[("n", (n as i64).into())]),
+            "",
+            Dist::Const(1.0),
+        );
+    }
+
+    /// Uma característica nova, com um nome que ainda não existe.
+    fn nova_caracteristica(p: &mut Projeto) {
+        let mut n = p.caracteristicas.len() + 1;
+        let nome = loop {
+            let nome = fx("car-nome_padrao", &[("n", (n as i64).into())]);
+            if !p.caracteristicas.iter().any(|c| c.nome == nome) {
+                break nome;
+            }
+            n += 1;
+        };
+        p.nova_caracteristica(&nome, 0.0, None, None);
+    }
+
     pub fn caracteristicas(&mut self, ui: &mut Ui, p: &mut Projeto) -> super::Msg {
         let msg = None;
         titulo(ui, tx("car-titulo"), tx("car-explicacao"));
-        if ui.button(widgets::mais(tx("car-nova"))).clicked() {
-            let n = p.caracteristicas.len() + 1;
-            p.nova_caracteristica(&format!("c{n}"), 0.0, None, None);
-        }
-        ui.add_space(6.0);
         if p.caracteristicas.is_empty() {
-            crate::visual::estado_vazio(
+            // Com roteiros, o exemplo não cabe (ele traria outros itens): só a primeira.
+            let mut botoes = vec![tx("car-nova")];
+            if p.itens.is_empty() {
+                botoes.push(tx("app-ver_exemplo"));
+            }
+            match crate::visual::estado_vazio(
                 ui,
                 utsim_ui_tema::abertura::Simbolo::Planilha,
                 tx("car-vazio_titulo"),
                 tx("car-vazio"),
-                &[],
-            );
+                &botoes,
+            ) {
+                Some(0) => Self::nova_caracteristica(p),
+                Some(_) => crate::exemplo::da_ferramenta(p),
+                None => {}
+            }
             return None;
         }
+        if ui.button(widgets::mais(tx("car-nova"))).clicked() {
+            Self::nova_caracteristica(p);
+        }
+        ui.add_space(6.0);
         // O modelo onde abrir os nós na Qualidade (o último gerado ou atualizado).
         let modelo = p
             .modelo

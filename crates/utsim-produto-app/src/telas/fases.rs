@@ -22,6 +22,8 @@ pub struct Estado {
     justificativa: String,
     /// As assinaturas lidas da pasta (o app põe antes de desenhar).
     pub selos: Vec<Selado>,
+    /// O projeto está numa pasta: só assim há onde guardar uma assinatura.
+    pub com_pasta: bool,
     /// Uma aprovação ou decisão a selar (o app tira e sela depois de desenhar).
     pub assinar: Option<Aprovacao>,
     /// O portão (índice da fase) cujo relatório gravar (o app tira e grava).
@@ -37,6 +39,7 @@ impl Default for Estado {
             decisao: Decisao::Seguir,
             justificativa: String::new(),
             selos: Vec::new(),
+            com_pasta: false,
             assinar: None,
             relatorio: None,
             confirmar: None,
@@ -307,6 +310,7 @@ impl Estado {
                             if let Some(s) = assinaturas::do_aprovador(&selos, base.fase, &a.nome) {
                                 selo(ui, s, &situacao_aprovador(s, &base));
                             } else if eu
+                                && self.com_pasta
                                 && a.aprovou == Some(true)
                                 && ui
                                     .small_button(tx("fas-assinar"))

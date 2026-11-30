@@ -200,3 +200,48 @@ pub fn bicicleta(p: &mut Projeto) {
         });
     }
 }
+
+/// Preenche um estudo com a parte do exemplo da bicicleta que é da ferramenta dele (num
+/// projeto, o exemplo inteiro). O que já existe fica.
+pub fn da_ferramenta(p: &mut Projeto) {
+    let Some(f) = p.ferramenta else {
+        bicicleta(p);
+        return;
+    };
+    // O exemplo inteiro é montado à parte (os ids batem entre si) e só a parte da
+    // ferramenta vem para o estudo.
+    let mut tudo = Projeto::novo("", crate::app::fases_padrao());
+    bicicleta(&mut tudo);
+    use utsim_produto_core::Ferramenta as F;
+    match f {
+        F::Requisitos => {
+            p.requisitos = tudo.requisitos;
+            // O estudo não tem estrutura nem características: as ligações ficam vazias.
+            for e in p.requisitos.iter_mut().flat_map(|r| &mut r.especificacoes) {
+                e.item = None;
+                e.caracteristica = None;
+            }
+        }
+        F::Qfd => {
+            p.qfd = tudo.qfd;
+            for n in &mut p.qfd.necessidades {
+                n.requisito = None;
+            }
+        }
+        F::Fases => p.fases = tudo.fases,
+        F::Estrutura => {
+            p.itens = tudo.itens;
+            p.variantes = tudo.variantes;
+        }
+        F::Roteiros | F::Simulacao => {
+            p.itens = tudo.itens;
+            p.variantes = tudo.variantes;
+            p.operacoes = tudo.operacoes;
+            p.caracteristicas = tudo.caracteristicas;
+        }
+    }
+    p.proximo_id = p.proximo_id.max(tudo.proximo_id);
+    if p.nome.trim().is_empty() {
+        p.nome = tx("ex-bicicleta").to_string();
+    }
+}

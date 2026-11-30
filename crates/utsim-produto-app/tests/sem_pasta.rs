@@ -49,7 +49,9 @@ fn comeca_em_branco_e_salva_depois() {
     let mut app = novo_app(dir.path());
     // Abre direto num projeto em branco, sem pasta: nada a salvar ainda.
     assert!(app.projeto.is_some() && app.pasta.is_none());
-    assert_eq!(app.tela, Tela::Visao);
+    // No Início, que mostra as ferramentas; "Continuar" leva à visão geral do projeto.
+    assert_eq!(app.tela, Tela::Inicio);
+    assert_eq!(app.tela_inicial(), Tela::Visao);
     assert!(!app.nao_salvo());
 
     // Montar sem pasta: o desfazer já funciona e nada vai para o disco.
@@ -242,6 +244,8 @@ fn visao_geral_mostra_os_passos() {
     let mut app = novo_app(dir.path());
     let ctx = egui::Context::default();
     let tema = utsim_ui_tema::texto::tx;
+    // O app abre no Início; "Continuar" leva à visão geral.
+    app.tela = app.tela_inicial();
     let v = textos(&mut app, &ctx);
     for chave in ["vis-passos", "vis-requisitos", "vis-fases", "vis-comecar"] {
         assert!(v.iter().any(|t| t == tx(chave)), "{chave}: {v:?}");

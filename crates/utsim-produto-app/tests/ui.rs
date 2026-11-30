@@ -144,6 +144,39 @@ fn capturas() {
     let mut cap = Captura::new(ctx, vec2(1440.0, 900.0));
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_abertura_primeira_vez");
+    // O Início e as telas vazias, antes de haver qualquer coisa.
+    for (t, nome) in [
+        (Tela::Inicio, "produto_inicio"),
+        (Tela::Roteiros, "produto_roteiros_vazio"),
+        (Tela::Caracteristicas, "produto_caracteristicas_vazio"),
+        (Tela::Simulacao, "produto_simulacao_vazio"),
+    ] {
+        app.tela = t;
+        let img = cap.imagem(3, |ui| app.draw(ui));
+        conferir(&img, nome);
+    }
+    // Cada ferramenta sozinha, num estudo com o exemplo (e os roteiros em branco).
+    use utsim_produto_core::Ferramenta as F;
+    for (f, nome) in [
+        (F::Requisitos, "produto_estudo_requisitos"),
+        (F::Qfd, "produto_estudo_qfd"),
+        (F::Fases, "produto_estudo_fases"),
+        (F::Estrutura, "produto_estudo_estrutura"),
+        (F::Roteiros, "produto_estudo_roteiros"),
+        (F::Simulacao, "produto_estudo_simulacao"),
+    ] {
+        app.novo_estudo(f, true);
+        let img = cap.imagem(3, |ui| app.draw(ui));
+        conferir(&img, nome);
+    }
+    app.novo_estudo(F::Roteiros, false);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_estudo_roteiros_em_branco");
+    app.salvar();
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_estudo_salvar");
+    app.novo = None;
+    app.novo_em_branco();
     app.config.autor = "Ana".into();
     assert!(app.criar(&dir.path().join("Bicicleta"), "Bicicleta"));
     preencher(&mut app);

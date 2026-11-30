@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, RichText};
 use utsim_produto_core::assinaturas::{self, Selado};
 use utsim_produto_core::diario::{self, Compartilhado};
-use utsim_produto_core::{ModeloFases, Projeto, pasta};
+use utsim_produto_core::{Ferramenta, ModeloFases, Projeto, estudo, pasta};
 use utsim_ui_tema::abertura::{Abertura, Acao, Escolha, Onde, Recente, Rotulos, Simbolo};
 use utsim_ui_tema::arquivos::{self, Textos, Tipo};
 use utsim_ui_tema::documento::{self, Evento, Guarda, Pedido};
 
 use crate::config::{self, Config};
+use crate::ferramentas;
 use crate::telas;
 use crate::texto::{fx, sx, tx};
 use crate::{COR_APP, ICONE, TITULO};
@@ -48,6 +49,10 @@ pub enum Depois {
     Novo,
     /// Abrir o projeto da pasta.
     Abrir(PathBuf),
+    /// Começar o estudo de uma ferramenta só, em branco ou com o exemplo.
+    Estudo(Ferramenta, bool),
+    /// Abrir o estudo do arquivo.
+    AbrirEstudo(PathBuf),
 }
 
 pub struct App {
@@ -56,6 +61,8 @@ pub struct App {
     pub tela: Tela,
     /// A pasta do projeto aberto.
     pub pasta: Option<PathBuf>,
+    /// O arquivo do estudo aberto (um estudo salvo não tem pasta nem diário).
+    pub arquivo: Option<PathBuf>,
     pub projeto: Option<Projeto>,
     /// O projeto como está no disco (para saber se mudou).
     salvo: Option<Projeto>,
@@ -129,6 +136,7 @@ impl App {
             arquivo_config,
             tela: Tela::Inicio,
             pasta: None,
+            arquivo: None,
             projeto: None,
             salvo: None,
             mudou_em: None,
@@ -163,9 +171,62 @@ impl App {
                 .or_else(|_| std::env::var("USER"))
                 .unwrap_or_default();
         }
-        // O app abre num projeto em branco: dá para montar e salvar depois.
+        // O app abre num projeto em branco (dá para montar e salvar depois), no Início, que
+        // mostra as ferramentas.
         app.novo_em_branco();
+        app.tela = Tela::Inicio;
         app
+    }
+
+    /// A ferramenta do estudo aberto (`None`: um projeto, com todas as telas).
+    pub fn foco(&self) -> Option<Ferramenta> {
+        self.projeto.as_ref().and_then(|p| p.ferramenta)
+    }
+
+    /// A tela onde o documento aberto começa: a visão geral do projeto, ou a primeira tela
+    /// da ferramenta do estudo.
+    pub fn tela_inicial(&self) -> Tela {
+        self.foco()
+            .and_then(|f| ferramentas::telas(f).first().copied())
+            .unwrap_or(Tela::Visao)
+    }
+
+    /// Vai para a tela, se ela existe no documento aberto (um estudo só tem as da
+    /// ferramenta dele).
+    pub fn ir(&mut self, t: Tela) {
+        if ferramentas::tem_tela(self.foco(), t) {
+            self.tela = t;
+        }
+    }
+
+    /// O documento está salvo em algum lugar: a pasta do projeto ou o arquivo do estudo.
+    pub fn tem_lugar(&self) -> bool {
+        self.pasta.is_some() || self.arquivo.is_some()
+    }
+
+    /// Onde gravar o que sai do documento (relatórios, o modelo): a pasta do projeto, ou a
+    /// pasta onde está o arquivo do estudo.
+    pub fn pasta_de_saida(&self) -> Option<PathBuf> {
+        self.pasta.clone().or_else(|| {
+            self.arquivo
+                .as_ref()
+                .and_then(|a| a.parent().map(Path::to_path_buf))
+        })
+    }
+
+    /// Começa o estudo de uma ferramenta só, sem arquivo (o que estava aberto sai da tela).
+    /// Com `exemplo`, já vem preenchido com a parte da bicicleta que é dela.
+    pub fn novo_estudo(&mut self, f: Ferramenta, exemplo: bool) {
+        self.novo_em_branco();
+        let mut p = Projeto::estudo(f, fases_padrao());
+        if exemplo {
+            crate::exemplo::da_ferramenta(&mut p);
+        }
+        // O exemplo recém-aberto não é trabalho por salvar: só o que a pessoa mudar nele.
+        self.branco = Some(p.clone());
+        self.salvo = Some(p.clone());
+        self.projeto = Some(p);
+        self.tela = self.tela_inicial();
     }
 
     /// Começa um projeto em branco, sem pasta (o que estava aberto sai da tela).
@@ -176,6 +237,7 @@ impl App {
         self.salvo = Some(p.clone());
         self.projeto = Some(p);
         self.pasta = None;
+        self.arquivo = None;
         self.compartilhado = None;
         self.automatico = false;
         self.por_gravar = false;
@@ -187,30 +249,34 @@ impl App {
         self.estrutura = Default::default();
         self.roteiros = Default::default();
         self.fases = Default::default();
+        self.qfd = Default::default();
+        self.simulacao = Default::default();
         self.tela = Tela::Visao;
         self.mensagem.clear();
     }
 
     /// O projeto nunca foi salvo e já tem alguma coisa: fechar agora perderia o trabalho.
     pub fn nao_salvo(&self) -> bool {
-        match self.pasta {
-            None => self.projeto.is_some() && self.projeto != self.branco,
-            // Com pasta, só fica algo por salvar com o salvamento automático desligado.
-            Some(_) => self.por_gravar || (!self.automatico && self.projeto != self.salvo),
+        if self.tem_lugar() {
+            // Com pasta ou arquivo, só fica algo por salvar com o salvamento automático
+            // desligado.
+            self.por_gravar || (!self.automatico && self.projeto != self.salvo)
+        } else {
+            self.projeto.is_some() && self.projeto != self.branco
         }
     }
 
     /// Liga ou desliga o salvamento automático. Num projeto nunca salvo, ligar abre o Salvar
     /// (para pedir nome e pasta). A escolha fica guardada para este projeto.
     pub fn definir_automatico(&mut self, ligado: bool) {
-        let Some(pasta) = self.pasta.clone() else {
+        let Some(lugar) = self.pasta.clone().or_else(|| self.arquivo.clone()) else {
             if ligado {
                 self.salvar();
             }
             return;
         };
         self.automatico = ligado;
-        let chave = pasta.display().to_string();
+        let chave = lugar.display().to_string();
         self.config.sem_automatico.retain(|p| *p != chave);
         if !ligado {
             self.config.sem_automatico.push(chave);
@@ -224,7 +290,7 @@ impl App {
 
     /// Salvar (Ctrl+S): com pasta, grava agora; sem pasta, pergunta o nome e onde salvar.
     pub fn salvar(&mut self) {
-        if self.pasta.is_some() {
+        if self.tem_lugar() {
             self.passo(true);
             if self.salvo == self.projeto && !self.por_gravar {
                 self.avisar(tx("app-gravado_agora"));
@@ -247,14 +313,21 @@ impl App {
         let pasta = self
             .pasta
             .as_ref()
+            .or(self.arquivo.as_ref())
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .or_else(arquivos::documentos)
             .map(|d| d.display().to_string())
             .unwrap_or_default();
-        let nome = self
+        let mut nome = self
             .projeto
             .as_ref()
             .map_or(String::new(), |p| p.nome.clone());
+        // Um estudo ainda sem nome sugere o da ferramenta.
+        if nome.trim().is_empty()
+            && let Some(f) = self.foco()
+        {
+            nome = ferramentas::nome(f).to_string();
+        }
         self.novo = Some(NovoProjeto { nome, pasta });
     }
 
@@ -307,10 +380,89 @@ impl App {
         true
     }
 
+    /// Salva o estudo de agora num arquivo novo (`<nome>.estudo.json`) e passa a trabalhar
+    /// nele. Um arquivo que já existe não é passado por cima.
+    pub fn salvar_estudo_em(&mut self, arquivo: &Path, nome: &str) -> bool {
+        self.passo(false);
+        let Some(mut proj) = self.projeto.clone() else {
+            return false;
+        };
+        proj.nome = nome.trim().to_string();
+        if let Err(e) = estudo::criar(arquivo, &proj) {
+            self.falhar(fx(
+                "app-nao_salvou",
+                &[
+                    ("pasta", sx(arquivo.display().to_string())),
+                    ("erro", sx(e.to_string())),
+                ],
+            ));
+            return false;
+        }
+        self.salvo = Some(proj.clone());
+        self.projeto = Some(proj);
+        self.arquivo = Some(arquivo.to_path_buf());
+        self.pasta = None;
+        self.compartilhado = None;
+        self.por_gravar = false;
+        self.automatico = !self
+            .config
+            .sem_automatico
+            .contains(&arquivo.display().to_string());
+        self.lembrar(arquivo);
+        self.avisar(fx(
+            "app-salvo_em_arquivo",
+            &[("arquivo", sx(arquivo.display().to_string()))],
+        ));
+        true
+    }
+
+    /// Abre o estudo de um arquivo. O `produto.json` de dentro da pasta de um projeto abre o
+    /// projeto.
+    pub fn abrir_estudo(&mut self, a: &Path) -> bool {
+        if a.file_name().is_some_and(|n| n == pasta::ARQUIVO)
+            && let Some(dir) = a.parent()
+            && diario::tem_diario(dir)
+        {
+            return self.abrir(dir);
+        }
+        match estudo::abrir(a) {
+            Ok(proj) => {
+                self.gravar_se_mudou();
+                self.novo_em_branco();
+                self.branco = None;
+                self.salvo = Some(proj.clone());
+                self.projeto = Some(proj);
+                self.arquivo = Some(a.to_path_buf());
+                self.automatico = !self
+                    .config
+                    .sem_automatico
+                    .contains(&a.display().to_string());
+                self.lembrar(a);
+                self.tela = self.tela_inicial();
+                true
+            }
+            Err(e) => {
+                self.falhar(fx(
+                    "app-nao_abriu",
+                    &[
+                        ("pasta", sx(a.display().to_string())),
+                        ("erro", sx(e.to_string())),
+                    ],
+                ));
+                false
+            }
+        }
+    }
+
     /// Salva em `destino` (a janela "Salvar") e faz o que esperava o salvar: novo ou abrir.
     /// Devolve se o que esperava era fechar a janela. Não salvou, nada segue.
     pub fn salvar_e_seguir(&mut self, destino: &Path, nome: &str) -> bool {
-        if !self.salvar_em(destino, nome) {
+        let salvou = if self.foco().is_some() {
+            self.salvar_estudo_em(destino, nome)
+        } else {
+            self.salvar_em(destino, nome)
+        };
+        if !salvou {
             self.guarda.cancelar();
             return false;
         }
@@ -347,6 +499,16 @@ impl App {
                 self.por_gravar = false;
                 self.salvo = self.projeto.clone();
                 self.abrir(&pasta);
+            }
+            Pedido::Acao(Depois::Estudo(f, exemplo)) => {
+                self.por_gravar = false;
+                self.salvo = self.projeto.clone();
+                self.novo_estudo(f, exemplo);
+            }
+            Pedido::Acao(Depois::AbrirEstudo(arquivo)) => {
+                self.por_gravar = false;
+                self.salvo = self.projeto.clone();
+                self.abrir_estudo(&arquivo);
             }
         }
     }
@@ -546,6 +708,8 @@ impl App {
                 self.desfazer.clear();
                 self.refazer.clear();
                 self.pasta = Some(p.to_path_buf());
+                self.arquivo = None;
+                self.branco = None;
                 self.por_gravar = false;
                 self.automatico = !self
                     .config
@@ -650,17 +814,33 @@ impl App {
             return;
         }
         let mudou = self.salvo != self.projeto;
-        if self.compartilhado.is_none() || !disco {
+        let tem_lugar = self.compartilhado.is_some() || self.arquivo.is_some();
+        if !tem_lugar || !disco {
             if mudou {
                 let antes = std::mem::replace(&mut self.salvo, self.projeto.clone());
                 self.empilhar(antes);
-                self.por_gravar |= self.compartilhado.is_some();
+                self.por_gravar |= tem_lugar;
             }
             self.mudou_em = None;
             return;
         }
         if !mudou && !self.por_gravar {
             self.mudou_em = None;
+            return;
+        }
+        // Um estudo é um arquivo só: grava por cima, sem diário.
+        if let (Some(a), Some(proj)) = (self.arquivo.clone(), self.projeto.clone()) {
+            match estudo::gravar(&a, &proj) {
+                Ok(()) => {
+                    self.por_gravar = false;
+                    self.mudou_em = None;
+                    if mudou {
+                        let antes = self.salvo.replace(proj);
+                        self.empilhar(antes);
+                    }
+                }
+                Err(e) => self.falhar(e),
+            }
             return;
         }
         if let Err(e) = self.garantir_chave() {
@@ -730,6 +910,7 @@ impl App {
 
     /// Sela uma aprovação ou decisão de portão com a chave deste computador.
     pub fn assinar(&mut self, a: &assinaturas::Aprovacao) {
+        // Sem pasta (projeto ainda não salvo, ou um estudo) não há onde guardar o selo.
         let Some(pasta) = self.pasta.clone() else {
             return;
         };
@@ -751,11 +932,11 @@ impl App {
 
     /// Grava o relatório (HTML e PDF) do portão da fase `i` na pasta do projeto.
     pub fn relatorio_portao(&mut self, i: usize) -> Option<PathBuf> {
-        if self.pasta.is_none() {
+        if !self.tem_lugar() {
             self.falhar(utsim_ui_tema::texto::tx("documento-salve_primeiro"));
             return None;
         }
-        let (Some(pasta), Some(p)) = (self.pasta.clone(), self.projeto.as_ref()) else {
+        let (Some(pasta), Some(p)) = (self.pasta_de_saida(), self.projeto.as_ref()) else {
             return None;
         };
         let ms = agora_ms();
@@ -841,7 +1022,11 @@ impl App {
     /// Grava uma revisão que nunca muda (e o estado atual).
     pub fn gravar_revisao(&mut self) {
         if self.pasta.is_none() {
-            self.falhar(utsim_ui_tema::texto::tx("documento-salve_primeiro"));
+            self.falhar(if self.foco().is_some() {
+                tx("app-so_no_projeto")
+            } else {
+                utsim_ui_tema::texto::tx("documento-salve_primeiro")
+            });
             return;
         }
         let (Some(p), Some(proj)) = (self.pasta.clone(), self.projeto.as_mut()) else {
@@ -859,12 +1044,12 @@ impl App {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         self.atalhos(ui.ctx());
         if self.projeto.is_some() {
-            let situacao = if self.pasta.is_none() || self.nao_salvo() {
+            let situacao = if !self.tem_lugar() || self.nao_salvo() {
                 documento::Situacao::NaoSalvo
             } else {
                 documento::Situacao::Salvo
             };
-            let ligado = self.pasta.is_some() && self.automatico;
+            let ligado = self.tem_lugar() && self.automatico;
             let mut clique = None;
             egui::Panel::top("documento").show(ui, |ui| {
                 ui.add_space(2.0);
@@ -890,7 +1075,9 @@ impl App {
             }
             let autor = self.config.autor.clone();
             let minha = self.minha_chave();
+            let saida = self.pasta_de_saida();
             self.fases.selos = self.selos.clone();
+            self.fases.com_pasta = self.pasta.is_some();
             self.roteiros.aguardando = self.aguardando.iter().map(|(_, id)| *id).collect();
             let Some(proj) = self.projeto.as_mut() else {
                 return;
@@ -919,7 +1106,11 @@ impl App {
                     Tela::Variantes => self.estrutura.variantes(ui, proj),
                     Tela::Roteiros => self.roteiros.roteiros(ui, proj),
                     Tela::Caracteristicas => msg = self.roteiros.caracteristicas(ui, proj),
-                    Tela::Simulacao => msg = self.simulacao.ui(ui, proj, self.pasta.as_deref()),
+                    Tela::Simulacao => {
+                        msg = self
+                            .simulacao
+                            .ui(ui, proj, self.pasta.as_deref(), saida.as_deref())
+                    }
                     Tela::Diario => {
                         if let Some(c) = &self.compartilhado {
                             telas::diario::ui(ui, c, minha.as_deref(), &self.selos, &proj.fases);
@@ -936,7 +1127,7 @@ impl App {
                     }
                 });
             if let Some(t) = ir {
-                self.tela = t;
+                self.ir(t);
             }
             if salvar {
                 self.salvar();
@@ -955,11 +1146,16 @@ impl App {
             }
             // Pedidos de ir para outra tela (um requisito da rastreabilidade, o que falta
             // para simular).
-            if let Some(t) = self.requisitos.ir_para.take() {
-                self.tela = t;
-            }
-            if let Some(t) = self.simulacao.ir_para.take() {
-                self.tela = t;
+            for t in [
+                self.requisitos.ir_para.take(),
+                self.simulacao.ir_para.take(),
+                self.roteiros.ir_para.take(),
+                self.estrutura.ir_para.take(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                self.ir(t);
             }
             match msg {
                 Some(Ok(m)) => self.avisar(m),
@@ -1013,7 +1209,9 @@ impl App {
                     .clicked();
                 ui.separator();
             }
-            if let (Some(p), Some(proj)) = (&self.pasta, &self.projeto) {
+            if let (Some(p), Some(proj)) =
+                (self.pasta.as_ref().or(self.arquivo.as_ref()), &self.projeto)
+            {
                 // "Salvo" ou "Não salvo" fica na barra do documento, em cima, como na família.
                 let nome = p.file_name().map_or_else(
                     || p.display().to_string(),
@@ -1049,7 +1247,8 @@ impl App {
         let sem = self.projeto.is_none();
         let motivo = tx("app-abra_um_projeto");
         let it = |t, nome| Item::novo(t, nome).bloqueado_se(sem, motivo);
-        let grupos = [
+        let foco = self.foco();
+        let todos = [
             Grupo {
                 titulo: None,
                 itens: vec![
@@ -1088,6 +1287,29 @@ impl App {
                 itens: vec![it(Tela::Diario, tx("app-diario"))],
             },
         ];
+        // Num estudo, a barra mostra só o Início e as telas da ferramenta, na ordem dela.
+        let grupos: Vec<Grupo<Tela>> = match foco {
+            None => todos.into_iter().collect(),
+            Some(f) => {
+                let mut todas: Vec<Item<Tela>> = todos.into_iter().flat_map(|g| g.itens).collect();
+                let mut da_ferramenta = Vec::new();
+                for t in ferramentas::telas(f) {
+                    if let Some(k) = todas.iter().position(|i| i.tela == *t) {
+                        da_ferramenta.push(todas.remove(k));
+                    }
+                }
+                vec![
+                    Grupo {
+                        titulo: None,
+                        itens: vec![Item::novo(Tela::Inicio, tx("app-inicio"))],
+                    },
+                    Grupo {
+                        titulo: Some(ferramentas::nome(f)),
+                        itens: da_ferramenta,
+                    },
+                ]
+            }
+        };
         let mut linhas = Vec::new();
         if let Some(p) = &self.projeto {
             linhas.push(if p.nome.trim().is_empty() {
@@ -1095,8 +1317,13 @@ impl App {
             } else {
                 p.nome.clone()
             });
-            if let Some(f) = p.fases.fases.get(p.fases.atual) {
-                linhas.push(fx("app-fase_atual", &[("fase", sx(f.nome.clone()))]));
+            match foco {
+                Some(_) => linhas.push(tx("app-estudo").to_string()),
+                None => {
+                    if let Some(f) = p.fases.fases.get(p.fases.atual) {
+                        linhas.push(fx("app-fase_atual", &[("fase", sx(f.nome.clone()))]));
+                    }
+                }
             }
         }
         if !self.config.autor.is_empty() {
@@ -1180,7 +1407,7 @@ impl App {
         for (k, t) in TELAS {
             if ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, k)))
             {
-                self.tela = t;
+                self.ir(t);
             }
         }
     }
@@ -1194,6 +1421,12 @@ impl App {
                 tx("ab-abrir_ajuda"),
             )
             .principal(),
+            Acao::nova(
+                "abrir_estudo",
+                Simbolo::Planilha,
+                tx("ab-abrir_estudo"),
+                tx("ab-abrir_estudo_ajuda"),
+            ),
             Acao::nova("novo", Simbolo::Novo, tx("ab-novo"), tx("ab-novo_ajuda")),
             Acao::nova(
                 "continuar",
@@ -1203,7 +1436,25 @@ impl App {
             )
             .bloqueada_se(self.projeto.is_none(), tx("ab-nada_aberto_ainda")),
         ];
-        let recentes: Vec<Recente> = self.config.recentes.iter().map(Recente::de).collect();
+        // O título de um estudo é o nome dele, sem o ".estudo" do arquivo.
+        let recentes: Vec<Recente> = self
+            .config
+            .recentes
+            .iter()
+            .map(|c| {
+                let caminho = PathBuf::from(c);
+                if estudo::e_estudo(&caminho) {
+                    Recente {
+                        titulo: estudo::nome_do_arquivo(&caminho),
+                        caminho,
+                    }
+                } else {
+                    Recente::de(caminho)
+                }
+            })
+            .collect();
+        let aberto = self.pasta.clone().or_else(|| self.arquivo.clone());
+        let foco = self.foco();
         let abertura = Abertura {
             nome: TITULO,
             subtitulo: tx("app-subtitulo"),
@@ -1213,26 +1464,35 @@ impl App {
             titulo_recentes: tx("ab-recentes"),
             recentes: &recentes,
             onde: Onde {
-                caminho: self.pasta.as_deref(),
+                caminho: aberto.as_deref(),
                 explicacao: tx("ab-onde_explicacao"),
             },
             rotulos: rotulos(),
         };
         let mut autor = self.config.autor.clone();
+        let mut ferramenta = None;
         let escolha = abertura.mostrar(
             ui,
             |ui| {
+                // As ferramentas vêm primeiro: cada uma abre sozinha, num estudo.
+                ferramenta = ferramentas::cartoes(ui, COR_APP, foco);
+            },
+            |ui| {
+                ui.add_space(16.0);
                 ui.horizontal(|ui| {
                     ui.label(tx("ab-seu_nome"));
                     ui.add(egui::TextEdit::singleline(&mut autor).desired_width(240.0));
                 });
-                ui.add_space(12.0);
             },
-            |_| {},
         );
         if autor != self.config.autor {
             self.config.autor = autor;
             self.config.gravar(self.arquivo_config.as_deref());
+        }
+        match ferramenta {
+            Some(ferramentas::Escolha::EmBranco(f)) => self.pedir(Depois::Estudo(f, false)),
+            Some(ferramentas::Escolha::Exemplo(f)) => self.pedir(Depois::Estudo(f, true)),
+            None => {}
         }
         match escolha {
             Some(Escolha::Acao("abrir")) => {
@@ -1252,11 +1512,35 @@ impl App {
                     self.pedir(Depois::Abrir(p));
                 }
             }
+            Some(Escolha::Acao("abrir_estudo")) => {
+                let inicio = self
+                    .config
+                    .recentes
+                    .iter()
+                    .find(|p| estudo::e_estudo(Path::new(p)))
+                    .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
+                    .or_else(|| arquivos::documentos().map(|d| d.display().to_string()))
+                    .unwrap_or_default();
+                if let Some(p) = arquivos::procurar_com(
+                    Tipo::Abrir,
+                    tx("ab-escolha_estudo"),
+                    &[filtro_estudo()],
+                    &inicio,
+                    &textos(),
+                ) {
+                    self.pedir(Depois::AbrirEstudo(p));
+                }
+            }
             Some(Escolha::Acao("novo")) => self.pedir(Depois::Novo),
-            Some(Escolha::Acao("continuar")) => self.tela = Tela::Visao,
+            Some(Escolha::Acao("continuar")) => self.tela = self.tela_inicial(),
             Some(Escolha::Recente(i)) => {
                 if let Some(p) = self.config.recentes.get(i).cloned() {
-                    self.pedir(Depois::Abrir(PathBuf::from(p)));
+                    let p = PathBuf::from(p);
+                    self.pedir(if p.is_dir() {
+                        Depois::Abrir(p)
+                    } else {
+                        Depois::AbrirEstudo(p)
+                    });
                 }
             }
             Some(Escolha::Esquecer(i)) => {
@@ -1275,7 +1559,13 @@ impl App {
     fn janela_novo(&mut self, ctx: &egui::Context, mut n: NovoProjeto) {
         let mut aberta = true;
         let mut criar = false;
-        egui::Window::new(tx("ab-salvar_projeto"))
+        let estudo = self.foco().is_some();
+        let (titulo, rotulo_nome, sera) = if estudo {
+            ("ab-salvar_estudo", "ab-nome_do_estudo", "ab-sera_criado")
+        } else {
+            ("ab-salvar_projeto", "ab-nome_do_produto", "ab-sera_criada")
+        };
+        egui::Window::new(tx(titulo))
             .collapsible(false)
             .resizable(false)
             .open(&mut aberta)
@@ -1284,7 +1574,7 @@ impl App {
                 egui::Grid::new("novo_projeto")
                     .num_columns(2)
                     .show(ui, |ui| {
-                        ui.label(tx("ab-nome_do_produto"));
+                        ui.label(tx(rotulo_nome));
                         ui.add(egui::TextEdit::singleline(&mut n.nome).desired_width(320.0));
                         ui.end_row();
                         ui.label(tx("ab-pasta"));
@@ -1299,14 +1589,10 @@ impl App {
                         );
                         ui.end_row();
                     });
-                let destino = destino_novo(&n);
+                let destino = destino_novo(&n, estudo);
                 if let Some(d) = &destino {
                     ui.label(
-                        RichText::new(fx(
-                            "ab-sera_criada",
-                            &[("pasta", sx(d.display().to_string()))],
-                        ))
-                        .weak(),
+                        RichText::new(fx(sera, &[("pasta", sx(d.display().to_string()))])).weak(),
                     );
                 }
                 ui.add_space(6.0);
@@ -1317,7 +1603,7 @@ impl App {
                     )
                     .clicked();
             });
-        if criar && let Some(d) = destino_novo(&n) {
+        if criar && let Some(d) = destino_novo(&n, estudo) {
             self.novo = None;
             if self.salvar_e_seguir(&d, n.nome.trim()) {
                 self.guarda.fechar_agora(ctx);
@@ -1350,17 +1636,29 @@ fn copiar_pasta(de: &Path, para: &Path) {
     }
 }
 
-/// A pasta que o "Salvar" vai criar.
-fn destino_novo(n: &NovoProjeto) -> Option<PathBuf> {
+/// O que o "Salvar" vai criar: a pasta do projeto, ou o arquivo do estudo.
+fn destino_novo(n: &NovoProjeto, estudo: bool) -> Option<PathBuf> {
     let nome = n.nome.trim();
     if nome.is_empty() || n.pasta.trim().is_empty() {
         return None;
+    }
+    let pasta = PathBuf::from(n.pasta.trim().trim_matches('"'));
+    if estudo {
+        return Some(estudo::arquivo_em(&pasta, nome));
     }
     let limpo: String = nome
         .chars()
         .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
         .collect();
-    Some(PathBuf::from(n.pasta.trim()).join(limpo))
+    Some(pasta.join(limpo))
+}
+
+/// Os arquivos de estudo, no seletor do sistema.
+fn filtro_estudo() -> arquivos::Filtro {
+    arquivos::Filtro {
+        nome: tx("ab-filtro_estudo"),
+        extensoes: &["json"],
+    }
 }
 
 pub fn rotulos() -> Rotulos<'static> {

@@ -79,14 +79,14 @@ impl Estado {
                 utsim_ui_tema::abertura::Simbolo::Novo,
                 tx("req-vazio_titulo"),
                 tx("req-vazio_texto"),
-                &[tx("req-primeiro"), tx("app-carregar_exemplo")],
+                &[tx("req-primeiro"), tx("app-ver_exemplo")],
             );
             match b {
                 Some(0) => {
                     let id = p.novo_requisito(TipoRequisito::Cliente, tx("req-novo_titulo"));
                     self.sel = Some(id);
                 }
-                Some(1) => crate::exemplo::bicicleta(p),
+                Some(1) => crate::exemplo::da_ferramenta(p),
                 _ => {}
             }
             return None;
@@ -558,13 +558,27 @@ impl Estado {
         });
         ui.add_space(6.0);
         if p.mudancas.is_empty() {
-            crate::visual::estado_vazio(
+            // Um pedido só faz sentido com um requisito aprovado: sem nenhum, a tela diz
+            // isso e leva aos requisitos.
+            let aprovados = p.requisitos.iter().any(|r| r.estado.congelado());
+            if aprovados {
+                crate::visual::estado_vazio(
+                    ui,
+                    utsim_ui_tema::abertura::Simbolo::Continuar,
+                    tx("pm-vazio_titulo"),
+                    tx("pm-vazio_como"),
+                    &[],
+                );
+            } else if crate::visual::estado_vazio(
                 ui,
                 utsim_ui_tema::abertura::Simbolo::Continuar,
                 tx("pm-vazio_titulo"),
-                tx("pm-vazio"),
-                &[],
-            );
+                tx("pm-sem_aprovados"),
+                &[tx("app-requisitos")],
+            ) == Some(0)
+            {
+                self.ir_para = Some(crate::app::Tela::Requisitos);
+            }
             return None;
         }
         // Um pedido muda o que já foi aprovado: só esses aparecem para marcar (e os que o

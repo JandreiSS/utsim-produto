@@ -11,6 +11,7 @@
 //! - [`simulacao`]: o modelo do UTSim gerado a partir do produto, ou os tempos e as
 //!   características gravados num modelo que já existe.
 //! - [`pasta`]: a pasta do projeto (`produto.json` e as revisões).
+//! - [`estudo`]: o estudo isolado de uma ferramenta, num arquivo só.
 //! - [`diario`]: o diário de operações, para várias pessoas editarem o mesmo projeto.
 //! - [`assinaturas`]: as aprovações e decisões dos portões seladas com a chave de quem
 //!   decidiu.
@@ -20,6 +21,7 @@
 pub mod assinaturas;
 pub mod diario;
 pub mod estrutura;
+pub mod estudo;
 pub mod fases;
 pub mod pasta;
 pub mod qfd;
@@ -30,6 +32,7 @@ pub mod simulacao;
 use serde::{Deserialize, Serialize};
 
 pub use estrutura::{Componente, Item, TipoItem, Troca, Variante};
+pub use estudo::Ferramenta;
 pub use fases::{Decisao, Fase, ModeloFases};
 pub use qfd::Qfd;
 pub use requisitos::{PedidoMudanca, Requisito, TipoRequisito};
@@ -49,6 +52,9 @@ pub struct Projeto {
     pub nome: String,
     #[serde(default)]
     pub descricao: String,
+    /// Num estudo isolado, a ferramenta dele (`None`: um projeto, com todas).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ferramenta: Option<Ferramenta>,
     /// A revisão gravada por último (0: nenhuma ainda).
     #[serde(default)]
     pub revisao: u32,
@@ -112,6 +118,7 @@ impl Projeto {
             formato: FORMATO,
             nome: nome.to_string(),
             descricao: String::new(),
+            ferramenta: None,
             revisao: 0,
             requisitos: Vec::new(),
             mudancas: Vec::new(),
@@ -127,6 +134,18 @@ impl Projeto {
             proximo_id: 1,
             ids_soltos: false,
         }
+    }
+
+    /// Um estudo vazio de uma ferramenta só (as fases só entram no estudo de fases).
+    pub fn estudo(ferramenta: Ferramenta, fases: ModeloFases) -> Projeto {
+        let fases = if ferramenta == Ferramenta::Fases {
+            fases
+        } else {
+            ModeloFases::default()
+        };
+        let mut p = Projeto::novo("", fases);
+        p.ferramenta = Some(ferramenta);
+        p
     }
 
     /// Um [`Id`] novo.

@@ -6,6 +6,7 @@
 pub mod app;
 pub mod config;
 pub mod exemplo;
+pub mod ferramentas;
 pub mod integracao;
 pub mod relatorio;
 pub mod telas;

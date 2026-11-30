@@ -172,6 +172,8 @@ impl Estado {
             .filter(|r| !p.qfd.necessidades.iter().any(|n| n.requisito == Some(r.id)))
             .map(|r| (r.id, r.titulo.clone()))
             .collect();
+        // Num estudo só da casa não há requisitos de onde trazer: o botão nem aparece.
+        let com_requisitos = p.ferramenta.is_none();
         let q = &mut p.qfd;
         if q.concorrentes.is_empty() {
             q.concorrentes.push(tx("qfd-nosso_produto").to_string());
@@ -215,14 +217,15 @@ impl Estado {
                 q.adicionar_tecnica("");
                 self.sel = Some(Sel::Tecnica(q.tecnicas.len() - 1));
             }
-            if ui
-                .add_enabled(
-                    !clientes.is_empty(),
-                    egui::Button::new(tx("qfd-trazer_requisitos")),
-                )
-                .on_hover_text(tx("qfd-trazer_ajuda"))
-                .on_disabled_hover_text(tx("qfd-trazer_sem_requisitos"))
-                .clicked()
+            if com_requisitos
+                && ui
+                    .add_enabled(
+                        !clientes.is_empty(),
+                        egui::Button::new(tx("qfd-trazer_requisitos")),
+                    )
+                    .on_hover_text(tx("qfd-trazer_ajuda"))
+                    .on_disabled_hover_text(tx("qfd-trazer_sem_requisitos"))
+                    .clicked()
             {
                 trazer(q, clientes.clone());
             }
