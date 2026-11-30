@@ -48,7 +48,13 @@ pub struct Estado {
     /// O conflito do telhado sob o ponteiro (acende as duas colunas).
     foco_conflito: Option<(usize, usize)>,
     arrasto: Option<Arrasto>,
+    /// O requisito ligado que a pessoa pediu para abrir (o app tira e vai até ele).
+    pub abrir_requisito: Option<utsim_produto_core::Id>,
 }
+
+/// O requisito ligado a uma linha ou coluna da casa: o código e se está aprovado (aí o
+/// texto só muda por pedido de mudança).
+type Ligados = std::collections::HashMap<utsim_produto_core::Id, (String, bool)>;
 
 impl Default for Estado {
     fn default() -> Self {
@@ -58,6 +64,7 @@ impl Default for Estado {
             novo_concorrente: String::new(),
             foco_conflito: None,
             arrasto: None,
+            abrir_requisito: None,
         }
     }
 }
@@ -163,8 +170,21 @@ fn cortar(ui: &Ui, texto: &str, fonte: &FontId, largura: f32) -> String {
 }
 
 impl Estado {
-    pub fn ui(&mut self, ui: &mut Ui, p: &mut Projeto) {
+    pub fn ui(&mut self, ui: &mut Ui, p: &mut Projeto) -> super::Msg {
         crate::widgets::titulo(ui, tx("qfd-titulo"), tx("qfd-explicacao"));
+        // Num projeto, a casa e os requisitos são a mesma informação: o título do requisito
+        // ligado é o texto que vale na linha ou na coluna.
+        let com_requisitos = p.ferramenta.is_none();
+        if com_requisitos {
+            p.puxar_requisitos_para_a_casa();
+        }
+        let soltos = p.soltos_na_casa();
+        let ligados: Ligados = p
+            .requisitos
+            .iter()
+            .map(|r| (r.id, (r.codigo.clone(), r.estado.congelado())))
+            .collect();
+        let mut levar = false;
         let clientes: Vec<_> = p
             .requisitos
             .iter()
@@ -172,8 +192,6 @@ impl Estado {
             .filter(|r| !p.qfd.necessidades.iter().any(|n| n.requisito == Some(r.id)))
             .map(|r| (r.id, r.titulo.clone()))
             .collect();
-        // Num estudo só da casa não há requisitos de onde trazer: o botão nem aparece.
-        let com_requisitos = p.ferramenta.is_none();
         let q = &mut p.qfd;
         if q.concorrentes.is_empty() {
             q.concorrentes.push(tx("qfd-nosso_produto").to_string());
@@ -201,7 +219,7 @@ impl Estado {
                 Some(_) => exemplo(q),
                 None => {}
             }
-            return;
+            return None;
         }
 
         // A barra de cima: o que acrescentar e quem está sendo avaliado.
@@ -228,6 +246,23 @@ impl Estado {
                     .clicked()
             {
                 trazer(q, clientes.clone());
+            }
+            // O caminho de volta: o que nasceu aqui vira requisito.
+            if com_requisitos {
+                let n = soltos.0 + soltos.1;
+                let rotulo = if n > 0 {
+                    format!("{} ({n})", tx("qfd-levar"))
+                } else {
+                    tx("qfd-levar").to_string()
+                };
+                if ui
+                    .add_enabled(n > 0, egui::Button::new(rotulo))
+                    .on_hover_text(tx("qfd-levar_ajuda"))
+                    .on_disabled_hover_text(tx("qfd-levar_nada"))
+                    .clicked()
+                {
+                    levar = true;
+                }
             }
             ui.separator();
             ui.label(RichText::new(tx("qfd-avaliando")).weak());
@@ -276,7 +311,59 @@ impl Estado {
         ui.label(RichText::new(tx("qfd-dica_cliques")).weak().small());
         self.foco_conflito = alertas(ui, q);
         ui.add_space(10.0);
-        self.editor(ui, q);
+        self.editor(ui, q, com_requisitos.then_some(&ligados));
+        if !com_requisitos {
+            return None;
+        }
+        // O que foi escrito aqui vai para o requisito ligado.
+        p.empurrar_a_casa_para_os_requisitos();
+        if levar {
+            let f = p.casa_para_requisitos();
+            return Some(Ok(fx(
+                "qfd-levado",
+                &[
+                    ("clientes", (f.clientes as i64).into()),
+                    ("tecnicos", (f.tecnicos as i64).into()),
+                ],
+            )));
+        }
+        None
+    }
+
+    /// A linha que diz a que requisito a linha ou a coluna está ligada, com o atalho para
+    /// abri-lo. Devolve se o requisito está aprovado.
+    fn ligacao(
+        &mut self,
+        ui: &mut Ui,
+        requisito: Option<utsim_produto_core::Id>,
+        ligados: Option<&Ligados>,
+    ) {
+        let Some(ligados) = ligados else {
+            return;
+        };
+        ui.horizontal(
+            |ui| match requisito.and_then(|r| ligados.get(&r).map(|l| (r, l))) {
+                Some((id, (codigo, aprovado))) => {
+                    ui.label(
+                        RichText::new(fx("qfd-ligado", &[("codigo", sx(codigo.clone()))]))
+                            .small()
+                            .weak(),
+                    );
+                    if ui
+                        .add(egui::Button::new(RichText::new(tx("vis-abrir")).small()).small())
+                        .clicked()
+                    {
+                        self.abrir_requisito = Some(id);
+                    }
+                    if *aprovado {
+                        ui.label(RichText::new(tx("req-congelado")).small().color(AMARELO));
+                    }
+                }
+                None => {
+                    ui.label(RichText::new(tx("qfd-solto")).small().weak());
+                }
+            },
+        );
     }
 
     /// A casa inteira.
@@ -932,8 +1019,13 @@ impl Estado {
     }
 
     /// O quadro de edição do que foi escolhido na casa.
-    fn editor(&mut self, ui: &mut Ui, q: &mut Qfd) {
+    fn editor(&mut self, ui: &mut Ui, q: &mut Qfd, ligados: Option<&Ligados>) {
         let mut tirar = false;
+        // Com o requisito ligado aprovado, o texto não muda por aqui.
+        let aprovado = |r: Option<utsim_produto_core::Id>| {
+            r.and_then(|r| ligados.and_then(|l| l.get(&r)))
+                .is_some_and(|(_, a)| *a)
+        };
         match self.sel {
             None => {
                 ui.label(RichText::new(tx("qfd-dica_editar")).weak());
@@ -945,10 +1037,12 @@ impl Estado {
                         Sel::Necessidade(n) if n < q.necessidades.len() => {
                             let nec = &mut q.necessidades[n];
                             ui.strong(tx("qfd-necessidade"));
+                            let ligado = nec.requisito;
                             ui.horizontal(|ui| {
-                                ui.add_sized(
-                                    [360.0, 22.0],
+                                ui.add_enabled(
+                                    !aprovado(ligado),
                                     egui::TextEdit::singleline(&mut nec.texto)
+                                        .desired_width(360.0)
                                         .hint_text(tx("qfd-necessidade_dica")),
                                 );
                                 ui.label(tx("qfd-peso"));
@@ -962,14 +1056,17 @@ impl Estado {
                                     tirar = true;
                                 }
                             });
+                            self.ligacao(ui, ligado, ligados);
                         }
                         Sel::Tecnica(t) if t < q.tecnicas.len() => {
                             let tec = &mut q.tecnicas[t];
                             ui.strong(tx("qfd-tecnica"));
+                            let ligado = tec.requisito;
                             ui.horizontal(|ui| {
-                                ui.add_sized(
-                                    [220.0, 22.0],
+                                ui.add_enabled(
+                                    !aprovado(ligado),
                                     egui::TextEdit::singleline(&mut tec.nome)
+                                        .desired_width(220.0)
                                         .hint_text(tx("qfd-tecnica_dica")),
                                 );
                                 ui.label(tx("qfd-unidade"));
@@ -993,6 +1090,7 @@ impl Estado {
                                     tirar = true;
                                 }
                             });
+                            self.ligacao(ui, ligado, ligados);
                         }
                         _ => {}
                     });

@@ -282,12 +282,24 @@ impl Estado {
             })
             .collect();
         let mut tirar = None;
-        egui::Grid::new("caracteristicas")
+        // O requisito de onde cada característica veio (a especificação que a criou): a
+        // coluna só aparece quando há alguma ligada.
+        let origens: std::collections::HashMap<Id, (String, String)> = p
+            .caracteristicas
+            .iter()
+            .filter_map(|c| {
+                p.origem_da_caracteristica(c.id)
+                    .map(|(r, _)| (c.id, (r.codigo.clone(), r.titulo.clone())))
+            })
+            .collect();
+        let com_origem = !origens.is_empty();
+        egui::Grid::new(("caracteristicas", com_origem))
             .striped(true)
-            .num_columns(12)
+            .num_columns(if com_origem { 13 } else { 12 })
             .spacing([8.0, 4.0])
             .show(ui, |ui| {
                 for h in [
+                    "car-requisito",
                     "car-nome",
                     "car-nominal",
                     "car-lie",
@@ -301,9 +313,13 @@ impl Estado {
                     "",
                     "",
                 ] {
+                    if h == "car-requisito" && !com_origem {
+                        continue;
+                    }
                     let r = ui.label(RichText::new(if h.is_empty() { "" } else { tx(h) }).weak());
                     // Cada coluna diz o que é ao passar o ponteiro.
                     let ajuda = match h {
+                        "car-requisito" => "car-requisito_ajuda",
                         "car-nominal" => "car-nominal_ajuda",
                         "car-lie" => "car-lie_ajuda",
                         "car-lse" => "car-lse_ajuda",
@@ -319,6 +335,17 @@ impl Estado {
                 }
                 ui.end_row();
                 for (k, c) in p.caracteristicas.iter_mut().enumerate() {
+                    if com_origem {
+                        match origens.get(&c.id) {
+                            Some((codigo, titulo)) => {
+                                ui.label(RichText::new(codigo).monospace().weak())
+                                    .on_hover_text(titulo);
+                            }
+                            None => {
+                                ui.label(RichText::new("—").weak());
+                            }
+                        }
+                    }
                     ui.push_id(("cn", c.id), |ui| {
                         ui.add_sized([130.0, 22.0], egui::TextEdit::singleline(&mut c.nome))
                     });

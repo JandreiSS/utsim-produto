@@ -59,6 +59,9 @@ pub struct CaracteristicaTecnica {
     /// A dificuldade técnica, de 1 a 5 (0: não avaliada).
     #[serde(default)]
     pub dificuldade: u8,
+    /// O requisito técnico ligado, se houver (o título dele é o nome que vale).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requisito: Option<crate::Id>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

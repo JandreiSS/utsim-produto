@@ -216,6 +216,45 @@ fn capturas() {
         conferir(&img, nome);
     }
 
+    // As ferramentas conversando: a casa já nos requisitos, a fase com a evidência do
+    // projeto e a janela de levar um estudo para um projeto.
+    {
+        let p = app.projeto.as_mut().unwrap();
+        p.casa_para_requisitos();
+        p.fases.fases[1].checklist[0].ok = true;
+    }
+    app.fases.sel = Some(1);
+    app.tela = Tela::Fases;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_fases_evidencia");
+    app.fases.sel = None;
+    app.requisitos.sel = app
+        .projeto
+        .as_ref()
+        .unwrap()
+        .requisitos
+        .iter()
+        .find(|r| r.especificacoes.iter().any(|e| e.caracteristica.is_none()))
+        .map(|r| r.id);
+    app.tela = Tela::Requisitos;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_requisitos_caracteristica");
+    app.tela = Tela::Rastreabilidade;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_rastreabilidade_cpk");
+    app.tela = Tela::Qfd;
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_qfd_requisitos");
+    app.requisitos.sel = Some(app.projeto.as_ref().unwrap().requisitos[1].id);
+    app.gravar_se_mudou();
+    let projeto_aberto = app.pasta.clone().unwrap();
+    app.novo_estudo(F::Qfd, true);
+    app.levar = true;
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    conferir(&img, "produto_estudo_levar");
+    app.levar = false;
+    assert!(app.abrir(&projeto_aberto));
+
     // Duas pessoas: o Beto grava no mesmo projeto pelo computador dele; a Ana vê chegar,
     // aprova a fase e assina.
     app.gravar_se_mudou();

@@ -11,6 +11,16 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Exemplo por ferramenta**, tirado da bicicleta: cada estudo traz só a parte que é dele.
 - Telas vazias com o próximo passo dentro: Roteiros sem item cria o primeiro item ali (e o nome do item muda na própria tela), Características e Variantes criam a primeira, Pedidos de mudança leva aos requisitos quando nenhum foi aprovado, e a simulação sem linha oferece o exemplo.
 
+- **Do estudo para o projeto.** Num estudo, "Levar para um projeto…" (no pé da barra) oferece dois caminhos: "Virar um projeto" (o estudo ganha as outras ferramentas e passa a ser uma pasta) e "Juntar a um projeto que existe". Num projeto, "Trazer um estudo…" fica na Visão geral. O que entra ganha ids e códigos novos, as ligações continuam valendo, e nada do que já estava no projeto sai (`Projeto::juntar`).
+- **Casa da qualidade → Requisitos.** "Levar para os requisitos" cria um requisito do cliente para cada necessidade nova e um requisito técnico para cada característica técnica, abaixo da necessidade que mais pesa nela e com o alvo como especificação. Ligados, o título do requisito é o texto que vale nos dois lados, e o requisito mostra o peso ou a importância que tem na casa.
+- **Requisitos → Características.** A especificação em número cria a característica crítica com os mesmos limites ("Criar"); se os dois lados ficam diferentes, aparece "Igualar". A tela Características mostra de que requisito cada uma veio.
+- **Rastreabilidade** mostra a característica crítica de cada especificação com o último Cpk, e as verificações feitas para o requisito como um todo (antes não apareciam).
+- **Evidência do projeto no checklist do portão.** Um item pode ser ligado ao que o projeto confere (requisitos do cliente aprovados, especificados, verificados, estrutura, roteiros, características, Cpk, modelo em dia): a contagem aparece ao lado, com o atalho para a ferramenta, e o portão avisa de um item marcado que o projeto ainda não confirma. Os modelos padrão e APQP já vêm com os itens ligados. Marcar continua sendo de quem responde pelo portão, e ligar um item não mexe nas assinaturas.
+
+### Corrigido
+- Um produto sem variante deixava de entrar na simulação quando outro produto ganhava variantes: agora a linha tem cada variante e cada produto sem variante.
+- O código de um item novo podia repetir o de outro depois de uma exclusão: agora é o seguinte ao maior em uso.
+
 ### Alterado
 - O relatório do portão de um estudo de fases sai na pasta `relatorios` ao lado do arquivo do estudo. O botão Assinar só aparece num projeto salvo em pasta (é onde a assinatura fica).
 

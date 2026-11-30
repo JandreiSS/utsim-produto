@@ -102,10 +102,12 @@ impl Projeto {
     /// Um item novo.
     pub fn novo_item(&mut self, nome: &str, tipo: TipoItem) -> Id {
         let id = self.novo_id();
-        let n = self.itens.len() + 1;
+        // O número seguinte ao maior em uso: depois de excluir um item, o código não repete.
+        let codigo =
+            crate::requisitos::proximo_codigo("IT", self.itens.iter().map(|i| i.codigo.as_str()));
         self.itens.push(Item {
             id,
-            codigo: format!("IT-{n:03}"),
+            codigo,
             nome: nome.to_string(),
             tipo,
             unidade: unidade_padrao(),

@@ -124,6 +124,44 @@ impl Estado {
             .iter()
             .map(|c| (c.id, c.nome.clone()))
             .collect();
+        // As características críticas só existem onde há a tela delas (num estudo só de
+        // requisitos, a coluna some).
+        let com_caracteristicas = crate::ferramentas::tem_tela(p.ferramenta, Tela::Caracteristicas);
+        // As especificações cuja característica ligada ficou com limites diferentes.
+        let diferem: Vec<Id> = p.requisito(id).map_or_else(Vec::new, |r| {
+            r.especificacoes
+                .iter()
+                .filter(|e| p.especificacao_difere(e))
+                .map(|e| e.id)
+                .collect()
+        });
+        // O que a casa da qualidade diz deste requisito, quando ele está nela.
+        let na_casa: Option<String> = {
+            let q = &p.qfd;
+            if let Some(n) = q.necessidades.iter().find(|n| n.requisito == Some(id)) {
+                Some(fx(
+                    "req-na_casa_peso",
+                    &[("peso", i64::from(n.peso).into())],
+                ))
+            } else {
+                q.tecnicas
+                    .iter()
+                    .position(|t| t.requisito == Some(id))
+                    .map(|t| {
+                        let pct = q.importancia_relativa().get(t).copied().unwrap_or(0.0);
+                        let ordem = q.ranking().get(t).copied().unwrap_or(0);
+                        fx(
+                            "req-na_casa_importancia",
+                            &[
+                                ("pct", sx(format!("{pct:.0}"))),
+                                ("ordem", (ordem as i64).into()),
+                            ],
+                        )
+                    })
+            }
+        };
+        let mut criar_caracteristica = None;
+        let mut igualar = None;
         let mut novo_pai = None;
         let mut excluir = false;
         let mut novo_id_spec = false;
@@ -151,6 +189,18 @@ impl Estado {
             ui.colored_label(crate::visual::AMARELO, tx("req-congelado"));
         }
         ui.label(RichText::new(tx(ajuda_tipo(r.tipo))).weak());
+        if let Some(t) = &na_casa {
+            ui.horizontal(|ui| {
+                crate::visual::pilula(ui, tx("app-qfd"), crate::COR_APP);
+                ui.label(RichText::new(t).weak());
+                if ui
+                    .add(egui::Button::new(RichText::new(tx("vis-abrir")).small()).small())
+                    .clicked()
+                {
+                    self.ir_para = Some(Tela::Qfd);
+                }
+            });
+        }
         ui.add_space(6.0);
         // O rótulo de um campo, com a ajuda curta ao passar o ponteiro.
         let rotulo = |ui: &mut Ui, t: &str, ajuda: &str| {
@@ -262,8 +312,8 @@ impl Estado {
                 if r.especificacoes.is_empty() {
                     ui.label(RichText::new(tx("req-sem_spec")).weak());
                 } else {
-                    egui::Grid::new("specs")
-                        .num_columns(7)
+                    egui::Grid::new(("specs", com_caracteristicas))
+                        .num_columns(if com_caracteristicas { 8 } else { 6 })
                         .spacing([6.0, 4.0])
                         .show(ui, |ui| {
                             for h in [
@@ -274,7 +324,11 @@ impl Estado {
                                 "req-spec_unidade",
                                 "req-spec_caracteristica",
                                 "",
+                                "",
                             ] {
+                                if !com_caracteristicas && h == "req-spec_caracteristica" {
+                                    continue;
+                                }
                                 ui.label(
                                     RichText::new(if h.is_empty() { "" } else { tx(h) })
                                         .small()
@@ -299,18 +353,59 @@ impl Estado {
                                         egui::TextEdit::singleline(&mut e.unidade),
                                     );
                                 });
-                                let atual = e
-                                    .caracteristica
-                                    .and_then(|c| caracteristicas.iter().find(|(i, _)| *i == c))
-                                    .map_or("—".to_string(), |(_, n)| n.clone());
-                                egui::ComboBox::from_id_salt(("car", e.id))
-                                    .selected_text(atual)
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut e.caracteristica, None, "—");
-                                        for (i, n) in &caracteristicas {
-                                            ui.selectable_value(&mut e.caracteristica, Some(*i), n);
-                                        }
+                                if com_caracteristicas {
+                                    let ligada = e.caracteristica.and_then(|c| {
+                                        caracteristicas.iter().find(|(i, _)| *i == c)
                                     });
+                                    let atual =
+                                        ligada.map_or("—".to_string(), |(_, n)| n.clone());
+                                    egui::ComboBox::from_id_salt(("car", e.id))
+                                        .selected_text(atual)
+                                        .width(150.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut e.caracteristica, None, "—");
+                                            for (i, n) in &caracteristicas {
+                                                ui.selectable_value(
+                                                    &mut e.caracteristica,
+                                                    Some(*i),
+                                                    n,
+                                                );
+                                            }
+                                        });
+                                    // Sem característica: a especificação cria a dela. Com
+                                    // uma de limites diferentes: avisa e iguala.
+                                    let em_numero =
+                                        e.alvo.is_some() || e.lie.is_some() || e.lse.is_some();
+                                    if ligada.is_none() {
+                                        if ui
+                                            .add_enabled(
+                                                em_numero,
+                                                egui::Button::new(tx("req-criar_car")).small(),
+                                            )
+                                            .on_hover_text(tx("req-criar_car_ajuda"))
+                                            .on_disabled_hover_text(tx("req-criar_car_sem_numero"))
+                                            .clicked()
+                                        {
+                                            criar_caracteristica = Some(e.id);
+                                        }
+                                    } else if diferem.contains(&e.id) {
+                                        if ui
+                                            .add(
+                                                egui::Button::new(
+                                                    RichText::new(tx("req-igualar"))
+                                                        .color(crate::visual::AMARELO),
+                                                )
+                                                .small(),
+                                            )
+                                            .on_hover_text(tx("req-igualar_ajuda"))
+                                            .clicked()
+                                        {
+                                            igualar = Some(e.id);
+                                        }
+                                    } else {
+                                        ui.label("");
+                                    }
+                                }
                                 if ui.small_button("×").clicked() {
                                     tirar = Some(k);
                                 }
@@ -497,6 +592,16 @@ impl Estado {
             && let Err(e) = p.definir_pai(id, pai)
         {
             msg = Some(Err(crate::texto::erro(&e)));
+        }
+        if let Some(e) = criar_caracteristica
+            && p.caracteristica_da_especificacao(id, e).is_some()
+        {
+            msg = Some(Ok(tx("req-car_criada").to_string()));
+        }
+        if let Some(e) = igualar
+            && p.igualar_caracteristica(id, e)
+        {
+            msg = Some(Ok(tx("req-car_igualada").to_string()));
         }
         if novo_id_spec {
             let nid = p.novo_id();
@@ -804,17 +909,47 @@ pub fn rastreabilidade(ui: &mut Ui, p: &mut Projeto, estado: &mut Estado) {
     let verde = Color32::from_rgb(115, 217, 128);
     let vermelho = Color32::from_rgb(255, 115, 107);
     let amarelo = Color32::from_rgb(250, 204, 89);
-    egui::Grid::new("rastreabilidade")
+    // A coluna da característica crítica só aparece quando alguma especificação tem uma.
+    let com_caracteristica = p
+        .requisitos
+        .iter()
+        .flat_map(|r| &r.especificacoes)
+        .any(|e| e.caracteristica.is_some());
+    // As verificações de um requisito, com a cor do resultado.
+    let verificacoes = |ui: &mut Ui, vs: &[&Verificacao]| {
+        ui.horizontal(|ui| {
+            for v in vs {
+                let cor = match v.resultado {
+                    Resultado::Passou => verde,
+                    Resultado::Falhou => vermelho,
+                    Resultado::Pendente => ui.visuals().weak_text_color(),
+                };
+                ui.colored_label(
+                    cor,
+                    format!(
+                        "{} · {}",
+                        widgets::nome_metodo(v.metodo),
+                        widgets::nome_resultado(v.resultado)
+                    ),
+                );
+            }
+        });
+    };
+    egui::Grid::new(("rastreabilidade", com_caracteristica))
         .striped(true)
-        .num_columns(4)
+        .num_columns(if com_caracteristica { 5 } else { 4 })
         .spacing([16.0, 4.0])
         .show(ui, |ui| {
             for h in [
                 "ras-requisito",
                 "ras-estado",
                 "ras-especificacao",
+                "ras-caracteristica",
                 "ras-verificacao",
             ] {
+                if h == "ras-caracteristica" && !com_caracteristica {
+                    continue;
+                }
                 ui.strong(tx(h));
             }
             ui.end_row();
@@ -824,13 +959,23 @@ pub fn rastreabilidade(ui: &mut Ui, p: &mut Projeto, estado: &mut Estado) {
                     estado.ir_para = Some(Tela::Requisitos);
                 }
                 ui.label(widgets::nome_estado(r.estado));
+                // As verificações do requisito como um todo (sem especificação).
+                let do_todo: Vec<&Verificacao> = r
+                    .verificacoes
+                    .iter()
+                    .filter(|v| v.especificacao.is_none())
+                    .collect();
                 if r.especificacoes.is_empty() {
                     ui.colored_label(amarelo, tx("ras-falta_spec"));
-                    ui.label("");
+                    if com_caracteristica {
+                        ui.label("");
+                    }
+                    verificacoes(ui, &do_todo);
                     ui.end_row();
                     continue;
                 }
                 let mut primeira = true;
+                let mut primeira_linha = true;
                 for e in &r.especificacoes {
                     if !primeira {
                         ui.label("");
@@ -844,32 +989,51 @@ pub fn rastreabilidade(ui: &mut Ui, p: &mut Projeto, estado: &mut Estado) {
                         (None, None) => String::new(),
                     };
                     ui.label(format!("{}{limites}", e.descricao));
-                    let vs: Vec<_> = r
+                    if com_caracteristica {
+                        // A característica crítica da especificação e o último Cpk dela.
+                        match e
+                            .caracteristica
+                            .and_then(|c| p.caracteristicas.iter().find(|x| x.id == c))
+                        {
+                            Some(c) => {
+                                ui.horizontal(|ui| {
+                                    ui.label(&c.nome);
+                                    if let Some(est) = c.ultimo_estudo() {
+                                        use utsim_produto_core::roteiros::NivelCpk;
+                                        let cor = match est.nivel() {
+                                            Some(NivelCpk::Capaz) => verde,
+                                            Some(NivelCpk::Justo) => amarelo,
+                                            Some(NivelCpk::Incapaz) => vermelho,
+                                            None => Color32::GRAY,
+                                        };
+                                        let cpk = est.cpk.map_or("—".to_string(), |x| {
+                                            utsim_idiomas::marca_decimal(&format!("{x:.2}"))
+                                        });
+                                        crate::visual::pilula(ui, &format!("Cpk {cpk}"), cor);
+                                    }
+                                });
+                            }
+                            None => {
+                                ui.label(RichText::new("—").weak());
+                            }
+                        }
+                    }
+                    let mut vs: Vec<&Verificacao> = r
                         .verificacoes
                         .iter()
                         .filter(|v| v.especificacao == Some(e.id))
                         .collect();
-                    if vs.is_empty() {
-                        ui.colored_label(amarelo, tx("ras-falta_verif"));
-                    } else {
-                        ui.horizontal(|ui| {
-                            for v in vs {
-                                let cor = match v.resultado {
-                                    Resultado::Passou => verde,
-                                    Resultado::Falhou => vermelho,
-                                    Resultado::Pendente => ui.visuals().weak_text_color(),
-                                };
-                                ui.colored_label(
-                                    cor,
-                                    format!(
-                                        "{} · {}",
-                                        widgets::nome_metodo(v.metodo),
-                                        widgets::nome_resultado(v.resultado)
-                                    ),
-                                );
-                            }
-                        });
+                    // Na primeira linha do requisito entram também as do requisito todo.
+                    let falta = vs.is_empty();
+                    if std::mem::take(&mut primeira_linha) {
+                        vs.extend(do_todo.iter().copied());
                     }
+                    ui.horizontal(|ui| {
+                        if falta {
+                            ui.colored_label(amarelo, tx("ras-falta_verif"));
+                        }
+                        verificacoes(ui, &vs);
+                    });
                     ui.end_row();
                 }
             }

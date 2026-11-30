@@ -82,8 +82,17 @@ fn passos(p: &Projeto) -> Vec<Passo> {
     ]
 }
 
-/// Desenha a visão geral. Devolve a tela para onde ir, quando a pessoa clica num passo.
-pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Tela> {
+/// O que a visão geral pede ao app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pedido {
+    /// Ir para a tela de um passo.
+    Ir(Tela),
+    /// Escolher o arquivo de um estudo e juntá-lo a este projeto.
+    TrazerEstudo,
+}
+
+/// Desenha a visão geral. Devolve o que a pessoa pediu: ir a um passo, ou trazer um estudo.
+pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Pedido> {
     titulo(ui, tx("vis-titulo"), tx("vis-explicacao"));
     egui::Grid::new("vis_projeto")
         .num_columns(2)
@@ -145,7 +154,7 @@ pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Tela> {
                             egui::Button::new(botao)
                         };
                         if ui.add(botao).clicked() {
-                            ir = Some(passo.tela);
+                            ir = Some(Pedido::Ir(passo.tela));
                         }
                         let situacao = match (&passo.situacao, feito) {
                             (Some(s), _) => s.clone(),
@@ -161,14 +170,24 @@ pub fn ui(ui: &mut Ui, p: &mut Projeto) -> Option<Tela> {
         ui.add_space(4.0);
     }
     ui.add_space(8.0);
-    if p.requisitos.is_empty()
-        && p.itens.is_empty()
-        && ui
-            .button(tx("app-carregar_exemplo"))
-            .on_hover_text(tx("vis-exemplo_ajuda"))
+    ui.horizontal(|ui| {
+        // O que foi feito numa ferramenta sozinha entra aqui.
+        if ui
+            .button(tx("lev-trazer"))
+            .on_hover_text(tx("lev-trazer_ajuda"))
             .clicked()
-    {
-        crate::exemplo::bicicleta(p);
-    }
+        {
+            ir = Some(Pedido::TrazerEstudo);
+        }
+        if p.requisitos.is_empty()
+            && p.itens.is_empty()
+            && ui
+                .button(tx("app-carregar_exemplo"))
+                .on_hover_text(tx("vis-exemplo_ajuda"))
+                .clicked()
+        {
+            crate::exemplo::bicicleta(p);
+        }
+    });
     ir
 }

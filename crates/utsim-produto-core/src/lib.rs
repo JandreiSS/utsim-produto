@@ -12,6 +12,10 @@
 //!   características gravados num modelo que já existe.
 //! - [`pasta`]: a pasta do projeto (`produto.json` e as revisões).
 //! - [`estudo`]: o estudo isolado de uma ferramenta, num arquivo só.
+//! - [`juntar`]: o estudo que entra num projeto, com ids e códigos novos.
+//! - [`ligacoes`]: as ferramentas conversando (a casa que leva aos requisitos, a
+//!   especificação que cria a característica crítica).
+//! - [`evidencia`]: o que o projeto diz sobre um item do checklist de um portão.
 //! - [`diario`]: o diário de operações, para várias pessoas editarem o mesmo projeto.
 //! - [`assinaturas`]: as aprovações e decisões dos portões seladas com a chave de quem
 //!   decidiu.
@@ -22,7 +26,10 @@ pub mod assinaturas;
 pub mod diario;
 pub mod estrutura;
 pub mod estudo;
+pub mod evidencia;
 pub mod fases;
+pub mod juntar;
+pub mod ligacoes;
 pub mod pasta;
 pub mod qfd;
 pub mod requisitos;

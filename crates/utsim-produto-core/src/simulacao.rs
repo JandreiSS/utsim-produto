@@ -217,26 +217,27 @@ pub fn nome_de_rotulo(s: &str) -> String {
 type BaseFluxo = (String, Option<Id>, Id, f64, Option<String>);
 
 impl Projeto {
-    /// Os fluxos: as variantes; sem variantes, cada item do tipo produto.
+    /// Os fluxos: cada variante, e cada item do tipo produto que não tem variante (um produto
+    /// sem variante não some da linha porque outro produto ganhou as dele).
     pub fn fluxos(&self) -> Vec<Fluxo> {
-        let base: Vec<BaseFluxo> = if self.variantes.is_empty() {
+        let mut base: Vec<BaseFluxo> = self
+            .variantes
+            .iter()
+            .map(|v| {
+                let cor = v
+                    .cor
+                    .clone()
+                    .or_else(|| self.item(v.produto).and_then(|i| i.cor.clone()));
+                (v.nome.clone(), Some(v.id), v.produto, v.demanda, cor)
+            })
+            .collect();
+        base.extend(
             self.itens
                 .iter()
                 .filter(|i| i.tipo == TipoItem::Produto)
-                .map(|i| (i.nome.clone(), None, i.id, 1.0, i.cor.clone()))
-                .collect()
-        } else {
-            self.variantes
-                .iter()
-                .map(|v| {
-                    let cor = v
-                        .cor
-                        .clone()
-                        .or_else(|| self.item(v.produto).and_then(|i| i.cor.clone()));
-                    (v.nome.clone(), Some(v.id), v.produto, v.demanda, cor)
-                })
-                .collect()
-        };
+                .filter(|i| !self.variantes.iter().any(|v| v.produto == i.id))
+                .map(|i| (i.nome.clone(), None, i.id, 1.0, i.cor.clone())),
+        );
         base.into_iter()
             .map(|(nome, variante, produto, demanda, cor)| {
                 let var = variante.and_then(|v| self.variante(v));

@@ -7,6 +7,7 @@ use eframe::egui::{
 };
 use utsim_produto_core::Projeto;
 use utsim_produto_core::assinaturas::{self, Aprovacao, Papel, Selado, Situacao};
+use utsim_produto_core::evidencia::{Evidencia, Regra};
 use utsim_produto_core::fases::{Aprovador, Decisao, Entrega, ItemChecklist, ModeloFases};
 
 use super::Msg;
@@ -30,6 +31,57 @@ pub struct Estado {
     pub relatorio: Option<usize>,
     /// A decisão clicada, esperando "Confirmar" (decidir não se desfaz).
     confirmar: Option<Decisao>,
+    /// A tela pede para ir a outra (a ferramenta que dá a evidência de um item).
+    pub ir_para: Option<crate::app::Tela>,
+}
+
+/// O nome de uma regra de evidência.
+pub fn nome_regra(r: Regra) -> &'static str {
+    tx(match r {
+        Regra::RequisitosCliente => "regra-requisitos_cliente",
+        Regra::Especificados => "regra-especificados",
+        Regra::Verificados => "regra-verificados",
+        Regra::Estrutura => "regra-estrutura",
+        Regra::Roteiros => "regra-roteiros",
+        Regra::Caracteristicas => "regra-caracteristicas",
+        Regra::Capacidade => "regra-capacidade",
+        Regra::Modelo => "regra-modelo",
+    })
+}
+
+/// A tela onde se resolve o que a regra confere.
+fn tela_da_regra(r: Regra) -> crate::app::Tela {
+    use crate::app::Tela;
+    match r {
+        Regra::RequisitosCliente | Regra::Especificados => Tela::Requisitos,
+        Regra::Verificados => Tela::Rastreabilidade,
+        Regra::Estrutura => Tela::Estrutura,
+        Regra::Roteiros => Tela::Roteiros,
+        Regra::Caracteristicas | Regra::Capacidade => Tela::Caracteristicas,
+        Regra::Modelo => Tela::Simulacao,
+    }
+}
+
+/// O que o projeto diz de uma regra, numa linha, e a cor dela: verde quando está tudo, âmbar
+/// quando falta, apagada quando o projeto ainda não tem o que conferir.
+pub fn texto_evidencia(ui: &Ui, r: Regra, e: Evidencia) -> (String, eframe::egui::Color32) {
+    if e.total == 0 {
+        return (
+            fx("ev-nada", &[("regra", sx(nome_regra(r).to_string()))]),
+            ui.visuals().weak_text_color(),
+        );
+    }
+    (
+        fx(
+            "ev-contagem",
+            &[
+                ("regra", sx(nome_regra(r).to_string())),
+                ("feito", (e.feito as i64).into()),
+                ("total", (e.total as i64).into()),
+            ],
+        ),
+        if e.completa() { VERDE } else { AMARELO },
+    )
 }
 
 impl Default for Estado {
@@ -43,6 +95,7 @@ impl Default for Estado {
             assinar: None,
             relatorio: None,
             confirmar: None,
+            ir_para: None,
         }
     }
 }
@@ -52,6 +105,14 @@ impl Estado {
         titulo(ui, tx("fas-titulo"), tx("fas-explicacao"));
         let mut msg = None;
         let pode_trocar = p.fases.pode_trocar_modelo();
+        // A evidência que o projeto dá a cada regra. Num estudo só de fases não há projeto
+        // para conferir: o checklist é só a caixa.
+        let evidencias: Vec<(Regra, Evidencia)> = if p.ferramenta.is_some() {
+            Vec::new()
+        } else {
+            Regra::TODAS.iter().map(|r| (*r, p.evidencia(*r))).collect()
+        };
+        let evidencia = |r: Regra| evidencias.iter().find(|(x, _)| *x == r).map(|(_, e)| *e);
         if p.fases.fases.is_empty() {
             let b = crate::visual::estado_vazio(
                 ui,
@@ -127,26 +188,35 @@ impl Estado {
         let atual = m.atual;
         let encerrado = m.encerrado;
         let pend = m.pendencias(i);
-        // Tudo o que o portão pede, feito ou não, para a lista com ✓ e ✗.
-        let itens_portao: Vec<(bool, String)> = {
+        // Tudo o que o portão pede, feito ou não, para a lista com ✓ e ✗. O terceiro campo é
+        // o aviso de um item marcado que o projeto ainda não confirma.
+        let itens_portao: Vec<(bool, String, Option<String>)> = {
             let f = &m.fases[i];
             let mut v = Vec::new();
             for e in &f.entregas {
                 v.push((
                     e.feita,
                     fx("fas-pend_entrega", &[("nome", sx(e.nome.clone()))]),
+                    None,
                 ));
             }
             for c in &f.checklist {
+                let aviso = c
+                    .regra
+                    .and_then(|r| evidencia(r).map(|e| (r, e)))
+                    .filter(|(_, e)| c.ok && !e.completa())
+                    .map(|(r, e)| texto_evidencia(ui, r, e).0);
                 v.push((
                     c.ok,
                     fx("fas-pend_checklist", &[("nome", sx(c.texto.clone()))]),
+                    aviso,
                 ));
             }
             for a in &f.aprovadores {
                 v.push((
                     a.aprovou == Some(true),
                     fx("fas-pend_aprovador", &[("nome", sx(a.nome.clone()))]),
+                    None,
                 ));
             }
             v
@@ -269,10 +339,53 @@ impl Estado {
                                     egui::TextEdit::singleline(&mut c.texto),
                                 )
                             });
+                            // A evidência do projeto para este item (só num projeto).
+                            if !evidencias.is_empty() {
+                                egui::ComboBox::from_id_salt(("regra", k))
+                                    .selected_text(
+                                        RichText::new(tx("fas-evidencia")).small().weak(),
+                                    )
+                                    .width(96.0)
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(
+                                            &mut c.regra,
+                                            None,
+                                            tx("regra-nenhuma"),
+                                        );
+                                        for r in Regra::TODAS {
+                                            ui.selectable_value(
+                                                &mut c.regra,
+                                                Some(r),
+                                                nome_regra(r),
+                                            );
+                                        }
+                                    })
+                                    .response
+                                    .on_hover_text(tx("fas-evidencia_ajuda"));
+                            }
                             if ui.small_button("×").clicked() {
                                 tirar = Some(k);
                             }
                         });
+                        if let Some(r) = c.regra
+                            && let Some(e) = evidencia(r)
+                        {
+                            ui.horizontal(|ui| {
+                                ui.add_space(30.0);
+                                let (texto, cor) = texto_evidencia(ui, r, e);
+                                ui.label(RichText::new(texto).small().color(cor));
+                                if ui
+                                    .add(
+                                        egui::Button::new(RichText::new(tx("vis-abrir")).small())
+                                            .small(),
+                                    )
+                                    .on_hover_text(tx("ev-abrir_ajuda"))
+                                    .clicked()
+                                {
+                                    self.ir_para = Some(tela_da_regra(r));
+                                }
+                            });
+                        }
                     }
                     if let Some(k) = tirar {
                         f.checklist.remove(k);
@@ -415,7 +528,7 @@ impl Estado {
                                     &[("n", (pend.len() as i64).into())],
                                 ));
                             }
-                            for (feito, texto) in &itens_portao {
+                            for (feito, texto, aviso) in &itens_portao {
                                 ui.horizontal(|ui| {
                                     let (r, _) =
                                         ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -426,6 +539,13 @@ impl Estado {
                                         ui.label(texto);
                                     }
                                 });
+                                // Marcado, mas o projeto ainda não confirma: o portão avisa.
+                                if let Some(a) = aviso {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(22.0);
+                                        ui.label(RichText::new(a).small().color(AMARELO));
+                                    });
+                                }
                             }
                             ui.add_space(4.0);
                             ui.add_sized(

@@ -23,6 +23,9 @@ pub struct ItemChecklist {
     pub texto: String,
     #[serde(default)]
     pub ok: bool,
+    /// O que o projeto confere para este item (a evidência ao lado da caixa).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regra: Option<crate::evidencia::Regra>,
 }
 
 /// Quem aprova o portão e o que disse.
@@ -137,6 +140,7 @@ impl ModeloFases {
                         .map(|t| ItemChecklist {
                             texto: t.to_string(),
                             ok: false,
+                            regra: None,
                         })
                         .collect(),
                     ..Default::default()

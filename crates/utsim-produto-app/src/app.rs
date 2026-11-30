@@ -79,6 +79,8 @@ pub struct App {
     pub guarda: Guarda<Depois>,
     /// O projeto em branco de quando se começou sem pasta: diferente dele, há o que salvar.
     branco: Option<Projeto>,
+    /// A janela "Levar para um projeto" de um estudo está aberta.
+    pub levar: bool,
     /// O título posto na janela por último.
     titulo_janela: String,
     /// A chave "Salvamento automático": ligada, cada mudança vai para a pasta sozinha;
@@ -148,6 +150,7 @@ impl App {
             novo: None,
             guarda: Guarda::default(),
             branco: None,
+            levar: false,
             titulo_janela: String::new(),
             automatico: false,
             por_gravar: false,
@@ -452,6 +455,89 @@ impl App {
                 false
             }
         }
+    }
+
+    /// Faz do estudo aberto um projeto inteiro (todas as ferramentas, com as fases padrão
+    /// se ele não tinha fases) e abre o Salvar, que agora pede a pasta do projeto. O arquivo
+    /// do estudo fica onde estava.
+    pub fn virar_projeto(&mut self) -> bool {
+        self.gravar_se_mudou();
+        let Some(p) = self.projeto.as_mut().filter(|p| p.ferramenta.is_some()) else {
+            return false;
+        };
+        p.virar_projeto(fases_padrao());
+        self.arquivo = None;
+        self.branco = None;
+        self.salvo = self.projeto.clone();
+        self.por_gravar = false;
+        self.automatico = false;
+        // Voltar a ser estudo pelo Ctrl+Z deixaria um projeto pela metade.
+        self.desfazer.clear();
+        self.refazer.clear();
+        self.tela = Tela::Visao;
+        self.avisar(tx("lev-virou"));
+        self.salvar_como();
+        true
+    }
+
+    /// Leva o estudo aberto para o projeto da pasta: abre o projeto e junta nele tudo o que
+    /// o estudo tem, sem tirar nada do que já estava lá. O arquivo do estudo fica como está.
+    pub fn levar_para(&mut self, pasta: &Path) -> bool {
+        let Some(estudo) = self.projeto.clone().filter(|p| p.ferramenta.is_some()) else {
+            return false;
+        };
+        if !self.abrir(pasta) {
+            return false;
+        }
+        let Some(p) = self.projeto.as_mut() else {
+            return false;
+        };
+        let feito = p.juntar(&estudo);
+        let nome = p.nome.clone();
+        // Abre na ferramenta de onde o estudo veio, para ver o que entrou.
+        if let Some(t) = estudo
+            .ferramenta
+            .and_then(|f| ferramentas::telas(f).first().copied())
+        {
+            self.tela = t;
+        }
+        self.avisar(fx(
+            "lev-juntado",
+            &[
+                ("projeto", sx(nome)),
+                ("resumo", sx(resumo_juntado(&feito))),
+            ],
+        ));
+        true
+    }
+
+    /// Traz para o projeto aberto o estudo de um arquivo.
+    pub fn trazer_estudo(&mut self, arquivo: &Path) -> bool {
+        let estudo = match estudo::abrir(arquivo) {
+            Ok(e) => e,
+            Err(e) => {
+                self.falhar(fx(
+                    "app-nao_abriu",
+                    &[
+                        ("pasta", sx(arquivo.display().to_string())),
+                        ("erro", sx(e.to_string())),
+                    ],
+                ));
+                return false;
+            }
+        };
+        self.gravar_se_mudou();
+        let Some(p) = self.projeto.as_mut() else {
+            return false;
+        };
+        let feito = p.juntar(&estudo);
+        if feito.total() == 0 && feito.fases != utsim_produto_core::juntar::FasesJuntadas::Mantidas
+        {
+            self.avisar(tx("lev-vazio"));
+            return true;
+        }
+        self.avisar(fx("lev-trazido", &[("resumo", sx(resumo_juntado(&feito)))]));
+        true
     }
 
     /// Salva em `destino` (a janela "Salvar") e faz o que esperava o salvar: novo ou abrir.
@@ -1085,22 +1171,23 @@ impl App {
             let mut msg: Option<Result<String, String>> = None;
             let mut ir = None;
             let mut salvar = false;
+            let mut trazer = false;
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt(("tela", self.tela as u8))
                 .show(ui, |ui| match self.tela {
                     Tela::Inicio => {}
-                    Tela::Visao => {
-                        if let Some(t) = telas::visao::ui(ui, proj) {
-                            ir = Some(t);
-                        }
-                    }
+                    Tela::Visao => match telas::visao::ui(ui, proj) {
+                        Some(telas::visao::Pedido::Ir(t)) => ir = Some(t),
+                        Some(telas::visao::Pedido::TrazerEstudo) => trazer = true,
+                        None => {}
+                    },
                     Tela::Requisitos => msg = self.requisitos.requisitos(ui, proj, &autor),
                     Tela::Rastreabilidade => {
                         telas::requisitos::rastreabilidade(ui, proj, &mut self.requisitos)
                     }
                     Tela::Mudancas => msg = self.requisitos.mudancas(ui, proj, &autor),
-                    Tela::Qfd => self.qfd.ui(ui, proj),
+                    Tela::Qfd => msg = self.qfd.ui(ui, proj),
                     Tela::Fases => msg = self.fases.ui(ui, proj, &autor),
                     Tela::Estrutura => msg = self.estrutura.estrutura(ui, proj),
                     Tela::Variantes => self.estrutura.variantes(ui, proj),
@@ -1146,11 +1233,17 @@ impl App {
             }
             // Pedidos de ir para outra tela (um requisito da rastreabilidade, o que falta
             // para simular).
+            // Um requisito ligado, aberto a partir da casa da qualidade.
+            if let Some(id) = self.qfd.abrir_requisito.take() {
+                self.requisitos.sel = Some(id);
+                self.ir(Tela::Requisitos);
+            }
             for t in [
                 self.requisitos.ir_para.take(),
                 self.simulacao.ir_para.take(),
                 self.roteiros.ir_para.take(),
                 self.estrutura.ir_para.take(),
+                self.fases.ir_para.take(),
             ]
             .into_iter()
             .flatten()
@@ -1162,9 +1255,24 @@ impl App {
                 Some(Err(e)) => self.falhar(e),
                 None => {}
             }
+            // "Trazer um estudo…": o seletor do sistema e a junção.
+            if trazer
+                && let Some(a) = arquivos::procurar_com(
+                    Tipo::Abrir,
+                    tx("ab-escolha_estudo"),
+                    &[filtro_estudo()],
+                    &self.pasta_dos_estudos(),
+                    &textos(),
+                )
+            {
+                self.trazer_estudo(&a);
+            }
         });
         if let Some(n) = self.novo.clone() {
             self.janela_novo(ui.ctx(), n);
+        }
+        if self.levar {
+            self.janela_levar(ui.ctx());
         }
         // Fechar, novo ou abrir com trabalho que nunca foi salvo: pergunta antes.
         match self.guarda.quadro(ui.ctx(), self.nao_salvo()) {
@@ -1339,6 +1447,16 @@ impl App {
             grupos: &grupos,
         }
         .mostrar_com_pe(ui, &mut tela, |ui| {
+            if foco.is_some() {
+                if ui
+                    .button(tx("lev-botao"))
+                    .on_hover_text(tx("lev-botao_ajuda"))
+                    .clicked()
+                {
+                    self.levar = true;
+                }
+                ui.add_space(4.0);
+            }
             if self.pasta.is_some() {
                 ui.horizontal(|ui| {
                     if ui
@@ -1513,19 +1631,11 @@ impl App {
                 }
             }
             Some(Escolha::Acao("abrir_estudo")) => {
-                let inicio = self
-                    .config
-                    .recentes
-                    .iter()
-                    .find(|p| estudo::e_estudo(Path::new(p)))
-                    .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
-                    .or_else(|| arquivos::documentos().map(|d| d.display().to_string()))
-                    .unwrap_or_default();
                 if let Some(p) = arquivos::procurar_com(
                     Tipo::Abrir,
                     tx("ab-escolha_estudo"),
                     &[filtro_estudo()],
-                    &inicio,
+                    &self.pasta_dos_estudos(),
                     &textos(),
                 ) {
                     self.pedir(Depois::AbrirEstudo(p));
@@ -1553,6 +1663,60 @@ impl App {
                 let _ = arquivos::mostrar_no_explorador(&p);
             }
             Some(Escolha::Acao(_)) | None => {}
+        }
+    }
+
+    /// Onde o seletor de estudos começa: a pasta do último estudo aberto, ou Documentos.
+    fn pasta_dos_estudos(&self) -> String {
+        self.config
+            .recentes
+            .iter()
+            .find(|p| estudo::e_estudo(Path::new(p)))
+            .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
+            .or_else(|| arquivos::documentos().map(|d| d.display().to_string()))
+            .unwrap_or_default()
+    }
+
+    /// A janela "Levar para um projeto": o estudo vira um projeto, ou entra num que existe.
+    fn janela_levar(&mut self, ctx: &egui::Context) {
+        let mut aberta = true;
+        let (mut virar, mut juntar) = (false, false);
+        egui::Window::new(tx("lev-titulo"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut aberta)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(460.0);
+                ui.label(RichText::new(tx("lev-explicacao")).weak());
+                ui.add_space(8.0);
+                virar = ui
+                    .add(utsim_ui_tema::widgets::primary(tx("lev-virar")))
+                    .clicked();
+                ui.label(RichText::new(tx("lev-virar_ajuda")).small().weak());
+                ui.add_space(10.0);
+                juntar = ui.button(tx("lev-juntar")).clicked();
+                ui.label(RichText::new(tx("lev-juntar_ajuda")).small().weak());
+            });
+        if virar {
+            self.levar = false;
+            self.virar_projeto();
+        } else if juntar {
+            self.levar = false;
+            let inicio = self
+                .config
+                .recentes
+                .iter()
+                .find(|p| Path::new(p).is_dir())
+                .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
+                .unwrap_or_default();
+            if let Some(p) =
+                arquivos::procurar_com(Tipo::Pasta, tx("ab-escolha_pasta"), &[], &inicio, &textos())
+            {
+                self.levar_para(&p);
+            }
+        } else if !aberta {
+            self.levar = false;
         }
     }
 
@@ -1653,6 +1817,38 @@ fn destino_novo(n: &NovoProjeto, estudo: bool) -> Option<PathBuf> {
     Some(pasta.join(limpo))
 }
 
+/// O que entrou numa junção, numa linha: "Requisitos: 5; Casa da qualidade: 4 × 4".
+pub fn resumo_juntado(f: &utsim_produto_core::juntar::Juntado) -> String {
+    use utsim_produto_core::juntar::FasesJuntadas;
+    let mut partes: Vec<String> = Vec::new();
+    for (n, chave) in [
+        (f.requisitos, "app-requisitos"),
+        (f.mudancas, "app-mudancas"),
+        (f.itens, "app-estrutura"),
+        (f.variantes, "app-variantes"),
+        (f.operacoes, "app-roteiros"),
+        (f.caracteristicas, "app-caracteristicas"),
+    ] {
+        if n > 0 {
+            partes.push(format!("{}: {n}", tx(chave)));
+        }
+    }
+    if f.necessidades + f.tecnicas > 0 {
+        partes.push(format!(
+            "{}: {} × {}",
+            tx("app-qfd"),
+            f.necessidades,
+            f.tecnicas
+        ));
+    }
+    match f.fases {
+        FasesJuntadas::Trocadas => partes.push(tx("app-fases").to_string()),
+        FasesJuntadas::Mantidas => partes.push(tx("lev-fases_mantidas").to_string()),
+        FasesJuntadas::Nada => {}
+    }
+    partes.join("; ")
+}
+
 /// Os arquivos de estudo, no seletor do sistema.
 fn filtro_estudo() -> arquivos::Filtro {
     arquivos::Filtro {
@@ -1685,9 +1881,27 @@ pub fn textos() -> Textos<'static> {
     }
 }
 
+/// Liga itens do checklist à evidência do projeto: `(fase, item, regra)`.
+fn com_regras(
+    mut m: ModeloFases,
+    regras: &[(usize, usize, utsim_produto_core::evidencia::Regra)],
+) -> ModeloFases {
+    for (fase, item, regra) in regras {
+        if let Some(c) = m
+            .fases
+            .get_mut(*fase)
+            .and_then(|f| f.checklist.get_mut(*item))
+        {
+            c.regra = Some(*regra);
+        }
+    }
+    m
+}
+
 /// As fases padrão na língua de agora.
 pub fn fases_padrao() -> ModeloFases {
-    ModeloFases::com(&[
+    use utsim_produto_core::evidencia::Regra;
+    let m = ModeloFases::com(&[
         (
             tx("fase-ideia"),
             tx("fase-ideia_objetivo"),
@@ -1713,12 +1927,24 @@ pub fn fases_padrao() -> ModeloFases {
             tx("fase-lancamento_objetivo"),
             &[tx("fase-lancamento_c1"), tx("fase-lancamento_c2")],
         ),
-    ])
+    ]);
+    // O que o projeto consegue conferir sozinho fica ligado desde o começo.
+    com_regras(
+        m,
+        &[
+            (1, 0, Regra::RequisitosCliente),
+            (2, 0, Regra::Estrutura),
+            (2, 1, Regra::Roteiros),
+            (3, 0, Regra::Verificados),
+            (3, 1, Regra::Capacidade),
+        ],
+    )
 }
 
 /// O modelo APQP (cinco fases) na língua de agora.
 pub fn fases_apqp() -> ModeloFases {
-    ModeloFases::com(&[
+    use utsim_produto_core::evidencia::Regra;
+    let m = ModeloFases::com(&[
         (
             tx("apqp-1"),
             tx("apqp-1_objetivo"),
@@ -1744,7 +1970,17 @@ pub fn fases_apqp() -> ModeloFases {
             tx("apqp-5_objetivo"),
             &[tx("apqp-5_c1"), tx("apqp-5_c2")],
         ),
-    ])
+    ]);
+    com_regras(
+        m,
+        &[
+            (0, 1, Regra::Caracteristicas),
+            (1, 1, Regra::Especificados),
+            (1, 2, Regra::Verificados),
+            (2, 0, Regra::Roteiros),
+            (3, 1, Regra::Capacidade),
+        ],
+    )
 }
 
 impl eframe::App for App {

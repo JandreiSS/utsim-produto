@@ -269,7 +269,10 @@ impl Lacunas {
     }
 }
 
-fn proximo_codigo<'a>(prefixo: &str, existentes: impl Iterator<Item = &'a str>) -> String {
+pub(crate) fn proximo_codigo<'a>(
+    prefixo: &str,
+    existentes: impl Iterator<Item = &'a str>,
+) -> String {
     let n = existentes
         .filter_map(|c| {
             c.strip_prefix(prefixo)?
@@ -302,6 +305,11 @@ impl Projeto {
         for n in &mut self.qfd.necessidades {
             if n.requisito == Some(id) {
                 n.requisito = None;
+            }
+        }
+        for t in &mut self.qfd.tecnicas {
+            if t.requisito == Some(id) {
+                t.requisito = None;
             }
         }
         true

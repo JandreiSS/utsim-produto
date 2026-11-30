@@ -51,7 +51,14 @@ pub struct Aprovacao {
 
 /// O resumo (SHA-256) do que um aprovador olha numa fase.
 pub fn resumo_fase(f: &Fase) -> String {
-    let v = serde_json::json!([f.nome, f.objetivo, f.entregas, f.checklist]);
+    // Só o texto e a marca de cada item: ligar um item à evidência do projeto não muda o
+    // que o aprovador assinou.
+    let checklist: Vec<serde_json::Value> = f
+        .checklist
+        .iter()
+        .map(|c| serde_json::json!({"texto": c.texto, "ok": c.ok}))
+        .collect();
+    let v = serde_json::json!([f.nome, f.objetivo, f.entregas, checklist]);
     utsim_diario::sha256_hex(v.to_string().as_bytes())
 }
 
