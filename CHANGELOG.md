@@ -26,6 +26,7 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - Um produto sem variante deixava de entrar na simulação quando outro produto ganhava variantes: agora a linha tem cada variante e cada produto sem variante.
 - O código de um item novo podia repetir o de outro depois de uma exclusão: agora é o seguinte ao maior em uso.
 
+- A janela "Salvar" abria estreita e crescia aos poucos: nos primeiros quadros o botão "Procurar…" aparecia cortado. Agora ela abre já na largura do conteúdo, nas cinco línguas.
 - Dois relatórios do mesmo portão no mesmo segundo davam erro de arquivo que já existe: o segundo ganha um número no nome.
 - A rastreabilidade escreve os limites com a vírgula decimal da língua e mostra o alvo de uma especificação sem limites.
 - Um aviso comprido na barra de baixo empurrava os botões para fora: agora ele encolhe com reticências e aparece inteiro ao passar o ponteiro.

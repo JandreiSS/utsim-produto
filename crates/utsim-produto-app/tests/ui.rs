@@ -223,9 +223,15 @@ fn capturas() {
     app.novo_estudo(F::Roteiros, false);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_roteiros_em_branco");
+    // A janela Salvar, depois de assentar (ela acerta o tamanho nos primeiros quadros).
     app.salvar();
-    let img = cap.imagem(3, |ui| app.draw(ui));
+    let img = cap.imagem(12, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_salvar");
+    app.novo = None;
+    app.novo_em_branco();
+    app.salvar();
+    let img = cap.imagem(12, |ui| app.draw(ui));
+    conferir(&img, "produto_salvar_projeto");
     app.novo = None;
     app.novo_em_branco();
     app.config.autor = "Ana".into();

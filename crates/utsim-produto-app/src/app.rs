@@ -123,6 +123,8 @@ pub struct App {
     pub aguardando: Vec<(utsim_troca::Pedido, utsim_produto_core::Id)>,
 }
 
+/// A largura dos campos da janela "Salvar".
+const CAMPO_SALVAR: f32 = 320.0;
 /// Quanto esperar depois da última mudança para gravar (cada gravação é um arquivo do
 /// diário: esperar uma pausa evita um por tecla).
 const ESPERA_GRAVAR: Duration = Duration::from_millis(1500);
@@ -1871,11 +1873,25 @@ impl App {
             .open(&mut aberta)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
+                // A janela abre já na largura do conteúdo (rótulo, campo e "Procurar…"):
+                // deixada por conta do egui, ela cresce aos poucos e o botão aparece
+                // cortado nos primeiros quadros.
+                let largura = |t: &str| {
+                    let fonte = egui::TextStyle::Body.resolve(ui.style());
+                    ui.painter()
+                        .layout_no_wrap(t.to_string(), fonte, egui::Color32::WHITE)
+                        .size()
+                        .x
+                };
+                let esp = ui.spacing().item_spacing.x;
+                let rotulos = largura(tx(rotulo_nome)).max(largura(tx("ab-pasta")));
+                let botao = largura(tx("ab-procurar")) + 2.0 * ui.spacing().button_padding.x;
+                ui.set_min_width(rotulos + esp + CAMPO_SALVAR + esp + botao + 4.0);
                 egui::Grid::new("novo_projeto")
                     .num_columns(2)
                     .show(ui, |ui| {
                         ui.label(tx(rotulo_nome));
-                        ui.add(egui::TextEdit::singleline(&mut n.nome).desired_width(320.0));
+                        ui.add(egui::TextEdit::singleline(&mut n.nome).desired_width(CAMPO_SALVAR));
                         ui.end_row();
                         ui.label(tx("ab-pasta"));
                         arquivos::campo_com(
@@ -1884,7 +1900,7 @@ impl App {
                             Tipo::Pasta,
                             tx("ab-escolha_pasta"),
                             &[],
-                            320.0,
+                            CAMPO_SALVAR,
                             &textos(),
                         );
                         ui.end_row();
