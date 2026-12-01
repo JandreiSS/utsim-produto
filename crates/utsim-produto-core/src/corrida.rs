@@ -25,6 +25,10 @@ pub struct ResultadoRecurso {
     pub espera: f64,
     /// Quantos itens passaram pelo recurso, por replicação.
     pub atendidos: f64,
+    /// A fila que alimenta o recurso. Estações em paralelo têm a mesma: os números da fila
+    /// valem para o grupo.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fila: String,
 }
 
 /// O que saiu de um fluxo (uma variante, ou um produto sem variante).
@@ -52,6 +56,9 @@ pub struct Resultado {
     /// O tempo médio e o maior da chegada à saída.
     pub atravessamento: f64,
     pub atravessamento_maximo: f64,
+    /// Quantos saíram pelo refugo, por replicação (média).
+    #[serde(default)]
+    pub refugados: f64,
     /// Quantos ainda estavam na linha no fim, por replicação (média).
     pub em_processo: f64,
     pub recursos: Vec<ResultadoRecurso>,
@@ -77,7 +84,8 @@ impl Resultado {
     /// A linha não deu conta da chegada: no fim havia muito mais na linha do que a soma
     /// das capacidades explica (a fila cresceu a corrida inteira).
     pub fn saturada(&self) -> bool {
-        self.recursos.iter().any(|r| r.ocupacao >= 0.98) && self.produzidos < 0.95 * self.chegaram
+        self.recursos.iter().any(|r| r.ocupacao >= 0.98)
+            && self.produzidos + self.refugados < 0.95 * self.chegaram
     }
 }
 
@@ -106,6 +114,7 @@ impl Resultado {
             &mut self.produzidos_max,
             &mut self.atravessamento,
             &mut self.atravessamento_maximo,
+            &mut self.refugados,
             &mut self.em_processo,
         ] {
             *x = curto(*x);
@@ -153,19 +162,19 @@ impl Projeto {
     /// Gera o modelo e roda as replicações. Não grava nada: quem chama guarda o resultado.
     pub fn simular(&self, cfg: &Config) -> Result<Resultado, Erro> {
         let (modelo, _) = self.gerar_modelo(cfg)?;
-        let linha = self.linha()?;
+        let rede = self.rede()?;
         let corridas = modelo
             .run_replications()
             .map_err(|e| Erro::Modelo(e.to_string()))?;
         // Os nomes dos tipos de item como ficaram no modelo (sem repetir, sem vazio).
         let tipos: Vec<String> = modelo.item_types.iter().map(|t| t.name.clone()).collect();
-        Ok(self.resumir(cfg, &linha, &tipos, &corridas))
+        Ok(self.resumir(cfg, &rede, &tipos, &corridas))
     }
 
     fn resumir(
         &self,
         cfg: &Config,
-        linha: &crate::simulacao::Linha,
+        rede: &crate::simulacao::Rede,
         tipos: &[String],
         corridas: &[RunReport],
     ) -> Resultado {
@@ -177,11 +186,18 @@ impl Projeto {
         let tempo = |r: &RunReport, medida: &str| {
             bloco(r, "Saída").and_then(|b| b.extra.get(medida).cloned())
         };
+        let linha = &rede.linha;
         let recursos = linha
             .recursos
             .iter()
-            .map(|rec| {
-                let fila = format!("Fila {}", rec.nome);
+            .enumerate()
+            .map(|(e, rec)| {
+                // A fila do primeiro grupo em que a estação está.
+                let fila = rede
+                    .grupos
+                    .iter()
+                    .find(|g| g.estacoes.contains(&e))
+                    .map_or_else(|| format!("Fila {}", rec.nome), |g| g.fila.clone());
                 ResultadoRecurso {
                     nome: rec.nome.clone(),
                     capacidade: rec.capacidade,
@@ -209,6 +225,7 @@ impl Projeto {
                             .iter()
                             .map(|r| bloco(r, &rec.nome).map_or(0.0, |b| b.output as f64)),
                     ),
+                    fila: fila.clone(),
                 }
             })
             .collect();
@@ -242,6 +259,11 @@ impl Projeto {
                 .map(|r| bloco(r, "Chegada").map_or(0.0, |b| b.output as f64)),
         );
         let produzidos = media(saidas.iter().copied());
+        let refugados = media(
+            corridas
+                .iter()
+                .map(|r| bloco(r, crate::simulacao::REFUGO).map_or(0.0, |b| b.input as f64)),
+        );
         Resultado {
             replicacoes: corridas.len() as u32,
             janela: media(corridas.iter().map(|r| r.end_time - r.stats_from)),
@@ -255,7 +277,8 @@ impl Projeto {
             produzidos_max: saidas.iter().copied().fold(0.0, f64::max),
             atravessamento: media(no_sistema.iter().filter(|x| x.count > 0).map(|x| x.mean)),
             atravessamento_maximo: no_sistema.iter().map(|x| x.max).fold(0.0, f64::max),
-            em_processo: (chegaram - produzidos).max(0.0),
+            refugados,
+            em_processo: (chegaram - produzidos - refugados).max(0.0),
             recursos,
             fluxos,
             resumo: self.resumo_corrida(cfg),

@@ -222,6 +222,28 @@ fn capturas() {
     }
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_simulacao_saturada");
+    // A linha não serial: o exemplo da cadeira, antes e depois de simular, e os roteiros
+    // com a estação em paralelo e os desvios.
+    app.novo_estudo(F::Simulacao, false);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_simulacao_vazio_exemplos");
+    utsim_produto_app::exemplo::cadeira(app.projeto.as_mut().unwrap());
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_rede");
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let cfg = p.simulacao.clone().unwrap_or_default();
+        p.resultado = Some(p.simular(&cfg).unwrap());
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_rede_resultado");
+    app.tela = Tela::Roteiros;
+    app.roteiros.item = app.projeto.as_ref().unwrap().itens.get(1).map(|i| i.id);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_rede_roteiros");
+    app.roteiros.item = app.projeto.as_ref().unwrap().itens.first().map(|i| i.id);
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_rede_roteiros_desvio");
     app.novo_estudo(F::Roteiros, false);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_roteiros_em_branco");

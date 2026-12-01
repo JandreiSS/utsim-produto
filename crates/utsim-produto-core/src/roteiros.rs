@@ -28,10 +28,37 @@ pub struct Operacao {
     /// Tempos próprios de algumas variantes.
     #[serde(default)]
     pub tempos_variante: Vec<(Id, Dist)>,
+    /// Estações em paralelo: outros postos que fazem a mesma operação. A peça vai para o
+    /// que estiver livre.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paralelas: Vec<Paralela>,
+    /// A fração das peças (0 a 1) que volta depois desta operação, para refazer.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub retrabalho: f64,
+    /// Para onde o retrabalho volta: uma operação anterior do mesmo fluxo (`None`: refaz
+    /// esta mesma).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volta_para: Option<Id>,
+    /// A fração das peças (0 a 1) que sai da linha depois desta operação.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub refugo: f64,
+}
+
+/// Uma estação em paralelo: outro recurso que faz a mesma operação, com o tempo dele.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Paralela {
+    pub recurso: String,
+    #[serde(default = "um")]
+    pub capacidade: usize,
+    pub tempo: Dist,
 }
 
 fn um() -> usize {
     1
+}
+
+fn zero(x: &f64) -> bool {
+    *x == 0.0
 }
 
 impl Operacao {
@@ -361,6 +388,10 @@ impl Projeto {
             tempo,
             setup: None,
             tempos_variante: Vec::new(),
+            paralelas: Vec::new(),
+            retrabalho: 0.0,
+            volta_para: None,
+            refugo: 0.0,
         });
         id
     }

@@ -870,9 +870,27 @@ fn roteiros(doc: &mut Document, p: &Projeto) {
                 tx("rot-capacidade"),
                 tx("rot-tempo"),
                 tx("rot-setup"),
+                tx("rot-rede"),
             ],
             ops.iter()
                 .map(|o| {
+                    // As estações em paralelo, o retrabalho e o refugo, numa célula.
+                    let mut rede: Vec<String> = o
+                        .paralelas
+                        .iter()
+                        .filter(|x| !x.recurso.trim().is_empty())
+                        .map(|x| format!("+ {} ({})", x.recurso.trim(), texto_dist(&x.tempo)))
+                        .collect();
+                    if o.retrabalho > 0.0 {
+                        rede.push(format!(
+                            "{} {}",
+                            tx("rot-retrabalho"),
+                            pct(100.0 * o.retrabalho)
+                        ));
+                    }
+                    if o.refugo > 0.0 {
+                        rede.push(format!("{} {}", tx("rot-refugo"), pct(100.0 * o.refugo)));
+                    }
                     vec![
                         o.sequencia.to_string(),
                         o.nome.clone(),
@@ -880,10 +898,15 @@ fn roteiros(doc: &mut Document, p: &Projeto) {
                         o.capacidade.to_string(),
                         texto_dist(&o.tempo),
                         o.setup.as_ref().map_or("—".to_string(), texto_dist),
+                        if rede.is_empty() {
+                            "—".to_string()
+                        } else {
+                            rede.join("; ")
+                        },
                     ]
                 })
                 .collect(),
-            &[0.7, 2.2, 1.6, 0.9, 2.2, 1.4],
+            &[0.7, 2.0, 1.4, 0.8, 2.0, 1.2, 2.2],
         );
     }
     if !p.caracteristicas.is_empty() {
@@ -928,15 +951,16 @@ fn roteiros(doc: &mut Document, p: &Projeto) {
 }
 
 fn simulacao(doc: &mut Document, p: &Projeto) {
-    let linha = match p.linha() {
-        Ok(l) => l,
+    let rede = match p.rede() {
+        Ok(r) => r,
         Err(e) => {
             doc.callout(Tone::Warn, tx("sim-falta_titulo"), &crate::texto::erro(&e));
             return;
         }
     };
     let cfg = p.simulacao.clone().unwrap_or_default();
-    let cargas = crate::telas::simulacao::cargas(&linha, cfg.intervalo);
+    let linha = &rede.linha;
+    let cargas = rede.cargas(cfg.intervalo);
     doc.heading(tx("sim-linha"));
     let mut cab: Vec<String> = vec![tx("sim-recurso").into(), tx("sim-capacidade").into()];
     cab.extend(
@@ -1026,6 +1050,19 @@ fn simulacao(doc: &mut Document, p: &Projeto) {
             }),
         },
     ]);
+    if r.refugados > 0.0 {
+        doc.kv(vec![(
+            tx("sim-kpi_refugo").into(),
+            format!(
+                "{} ({})",
+                n0(r.refugados),
+                fx(
+                    "sim-kpi_refugo_det",
+                    &[("pct", sx(n1(100.0 * r.refugados / r.chegaram.max(1.0))))]
+                )
+            ),
+        )]);
+    }
     if r.saturada()
         && let Some(g) = gargalo
     {

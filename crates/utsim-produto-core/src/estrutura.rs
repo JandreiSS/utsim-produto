@@ -209,6 +209,11 @@ impl Projeto {
             .map(|o| o.id)
             .collect();
         self.operacoes.retain(|o| o.item != id);
+        for o in &mut self.operacoes {
+            if o.volta_para.is_some_and(|v| ops.contains(&v)) {
+                o.volta_para = None;
+            }
+        }
         for r in &mut self.requisitos {
             for e in &mut r.especificacoes {
                 if e.item == Some(id) {
@@ -246,6 +251,12 @@ impl Projeto {
     /// Tira uma operação do roteiro; as características dela ficam sem operação.
     pub fn remover_operacao(&mut self, id: Id) {
         self.operacoes.retain(|o| o.id != id);
+        // O retrabalho que voltava para ela passa a refazer a própria operação.
+        for o in &mut self.operacoes {
+            if o.volta_para == Some(id) {
+                o.volta_para = None;
+            }
+        }
         for c in &mut self.caracteristicas {
             if c.operacao == Some(id) {
                 c.operacao = None;

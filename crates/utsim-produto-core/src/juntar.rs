@@ -182,6 +182,7 @@ impl Projeto {
             let mut o = o.clone();
             o.id = id;
             o.item = item;
+            o.volta_para = mo(o.volta_para);
             o.tempos_variante = o
                 .tempos_variante
                 .into_iter()

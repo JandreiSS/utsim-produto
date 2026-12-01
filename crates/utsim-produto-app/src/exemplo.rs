@@ -343,3 +343,103 @@ fn linhas_fmea(p: &mut Projeto, ligar: Option<Ligacoes>) {
         }
     }
 }
+
+/// O exemplo da linha não serial, na língua de agora: uma cadeira com duas variantes. A
+/// estrutura é cortada, soldada (em duas soldas em paralelo) e pintada; a variante com braço
+/// desvia pela injetora e volta a se juntar na montagem; na inspeção, uma parte volta para a
+/// montagem e uma parte vai para o refugo. Acrescenta ao documento (o que já existe fica).
+pub fn cadeira(p: &mut Projeto) {
+    use utsim_produto_core::{Componente, Paralela};
+    let cadeira = p.novo_item(tx("exr-cadeira"), TipoItem::Produto);
+    let estrutura = p.novo_item(tx("exr-estrutura"), TipoItem::Peca);
+    let braco = p.novo_item(tx("exr-braco"), TipoItem::Peca);
+    let assento = p.novo_item(tx("exr-assento"), TipoItem::Comprado);
+    let _ = p.adicionar_componente(cadeira, estrutura, 1.0);
+    let _ = p.adicionar_componente(cadeira, assento, 1.0);
+    let sem = p.nova_variante(tx("exr-sem_braco"), cadeira);
+    let com = p.nova_variante(tx("exr-com_braco"), cadeira);
+    for v in &mut p.variantes {
+        if v.id == sem {
+            v.demanda = 2.0;
+        }
+        if v.id == com {
+            v.demanda = 1.0;
+            v.cor = Some("#6EA0F5".into());
+            v.extras.push(Componente {
+                item: braco,
+                quantidade: 2.0,
+            });
+        }
+    }
+    // A estrutura: cortar, soldar (duas soldas, a segunda mais lenta) e pintar.
+    p.nova_operacao(
+        estrutura,
+        tx("ex-op_corte"),
+        tx("ex-rec_serra"),
+        Dist::Triangular {
+            min: 2.0,
+            mode: 3.0,
+            max: 4.0,
+        },
+    );
+    let soldar = p.nova_operacao(
+        estrutura,
+        tx("exr-op_soldar"),
+        tx("ex-rec_solda"),
+        Dist::Normal { mean: 7.0, sd: 0.7 },
+    );
+    p.nova_operacao(
+        estrutura,
+        tx("exr-op_pintar"),
+        tx("exr-rec_cabine"),
+        Dist::Const(4.0),
+    );
+    // O braço, só da variante com braço: é o desvio.
+    p.nova_operacao(
+        braco,
+        tx("exr-op_injetar"),
+        tx("exr-rec_injetora"),
+        Dist::Const(5.0),
+    );
+    // A cadeira: montar e inspecionar; da inspeção, 8 % volta para a montagem e 2 % sai.
+    let montar = p.nova_operacao(
+        cadeira,
+        tx("ex-op_montar"),
+        tx("ex-rec_montagem"),
+        Dist::Triangular {
+            min: 4.0,
+            mode: 5.0,
+            max: 7.0,
+        },
+    );
+    let inspecionar = p.nova_operacao(
+        cadeira,
+        tx("exr-op_inspecionar"),
+        tx("exr-rec_inspecao"),
+        Dist::Const(1.5),
+    );
+    for o in &mut p.operacoes {
+        if o.id == soldar {
+            o.paralelas.push(Paralela {
+                recurso: tx("exr-rec_solda2").into(),
+                capacidade: 1,
+                tempo: Dist::Normal { mean: 9.0, sd: 0.9 },
+            });
+        }
+        if o.id == inspecionar {
+            o.retrabalho = 0.08;
+            o.volta_para = Some(montar);
+            o.refugo = 0.02;
+        }
+    }
+    // Uma cadeira a cada 8: a montagem fica perto de 70 %.
+    if p.simulacao.is_none() {
+        p.simulacao = Some(utsim_produto_core::simulacao::Config {
+            intervalo: 8.0,
+            ..Default::default()
+        });
+    }
+    if p.nome.trim().is_empty() {
+        p.nome = tx("exr-cadeira").to_string();
+    }
+}

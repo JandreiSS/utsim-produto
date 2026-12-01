@@ -210,7 +210,9 @@ A demanda diz quanto de cada variante entra na simulação.
 
 Nos **Roteiros**, cada item tem as operações em ordem, com o recurso (o posto ou a máquina),
 a capacidade, o tempo de processo e o setup como distribuição. Uma operação pode ter tempo
-próprio em uma variante. Cada operação tem o título no topo e, à direita, o **Excluir
+próprio em uma variante. Em **Estações em paralelo e desvios**, a operação ganha outros
+postos que fazem o mesmo trabalho (cada um com o tempo dele), a porcentagem de retrabalho
+(e para que operação ele volta) e a de refugo. Cada operação tem o título no topo e, à direita, o **Excluir
 operação**, que pede confirmação ali mesmo.
 
 Na Estrutura, o editor do item mostra nome, tipo e unidade; o código e a cor no 3D ficam em
@@ -283,9 +285,10 @@ Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
 
 Abaixo do resultado fica a tabela com o tempo médio de cada variante em cada recurso.
 
-- **Gerar modelo** grava um `.ron` novo: uma chegada com a mistura das variantes, uma fila e
-  um processador por recurso, os tempos de cada variante, os setups e as características nos
-  nós, com LIE e LSE. O UTSim abre esse arquivo como qualquer modelo, e o UTSim Qualidade lê
+- **Gerar modelo** grava um `.ron` novo: uma chegada com a mistura das variantes, uma fila
+  por posto (ou por grupo de estações em paralelo), um processador por recurso, a rota de
+  cada variante, os desvios de retrabalho e de refugo, os tempos, os setups e as
+  características nos nós, com LIE e LSE. O UTSim abre esse arquivo como qualquer modelo, e o UTSim Qualidade lê
   as características do nó.
 - **Atualizar modelo** grava os tempos, as capacidades, os setups e as características num
   modelo que já existe, nos processadores com o mesmo nome do recurso. O leiaute, as ligações
@@ -296,9 +299,32 @@ ficam gravados no projeto: valem para todos que abrem o projeto e continuam lá 
 Sem destino escolhido, o app usa o último modelo gerado, ou um arquivo com o nome do projeto
 ao lado dele.
 
-Nesta versão a linha é em série. Uma variante que não passa por um recurso tem tempo zero
-nele, e uma variante que passa duas vezes pelo mesmo recurso conta só a primeira operação (o
-app avisa).
+A linha não precisa ser em série:
+
+- **Cada variante segue o roteiro dela.** Onde os roteiros diferem (um componente trocado,
+  um componente a mais), a variante desvia para o posto dela e volta a se juntar às outras
+  adiante. Uma variante não entra na fila de um recurso por onde não passa. No desenho, a
+  seta diz quem vai por ela, e a variante que pula um posto segue reto pela faixa de cima.
+- **Estações em paralelo.** Postos que fazem a mesma operação dividem uma fila só, e a peça
+  vai para o que estiver livre. Aparecem empilhados, dentro do mesmo contorno.
+- **Retrabalho e refugo.** Depois de uma operação, uma parte das peças pode voltar (para
+  refazer a mesma operação ou uma anterior) e uma parte pode sair da linha. O desenho escreve
+  as duas coisas embaixo do posto, a carga estimada conta as voltas, e o resultado da
+  simulação diz quantas peças foram para o refugo.
+
+As estações em paralelo, o retrabalho e o refugo são de cada operação: ficam na tela
+**Roteiros**, em "Estações em paralelo e desvios". No modelo gerado, a rota de cada variante
+vai num rótulo do tipo de item, e cada desvio de retrabalho ou refugo é uma fila de passagem
+chamada "Desvio" mais o nome do posto.
+
+Uma variante que passa duas vezes pela mesma estação conta só a primeira operação (o app
+avisa). A montagem ainda recebe os componentes um depois do outro, na mesma peça que anda
+pela linha: os componentes feitos ao mesmo tempo, em sublinhas que se juntam na montagem,
+ficam para uma próxima versão.
+
+No estado vazio da tela, **Ver um exemplo** abre a bicicleta (em série) e **Exemplo com
+desvios** abre uma cadeira com duas soldas em paralelo, uma variante que desvia pela injetora
+e uma inspeção com retrabalho e refugo.
 
 ## Relatórios
 

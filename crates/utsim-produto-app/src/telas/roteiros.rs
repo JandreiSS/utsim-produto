@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, RichText, Ui};
 use utsim_core::Dist;
 use utsim_produto_core::roteiros::Problema;
-use utsim_produto_core::{Classe, Id, Projeto};
+use utsim_produto_core::{Classe, Id, Paralela, Projeto};
 
 use crate::texto::{fx, sx, tx};
 use crate::widgets::{self, distribuicao, escolha, titulo};
@@ -86,6 +86,27 @@ impl Estado {
         ui.add_space(6.0);
         let variantes: Vec<(Id, String)> =
             p.variantes.iter().map(|v| (v.id, v.nome.clone())).collect();
+        // Para onde o retrabalho de cada operação pode voltar: as operações que vêm antes
+        // dela no caminho de algum fluxo (do mesmo item ou de um componente).
+        let mut anteriores: std::collections::HashMap<Id, Vec<(Id, String)>> = Default::default();
+        for f in p.fluxos() {
+            for (k, op) in f.operacoes.iter().enumerate() {
+                let lista = anteriores.entry(op.id).or_default();
+                for antes in &f.operacoes[..k] {
+                    if !lista.iter().any(|(id, _)| *id == antes.id) {
+                        lista.push((
+                            antes.id,
+                            format!(
+                                "{} · {} {}",
+                                p.nome_item(antes.item),
+                                antes.sequencia,
+                                antes.nome
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
         let mut ids: Vec<(u32, Id)> = p
             .operacoes
             .iter()
@@ -170,6 +191,93 @@ impl Estado {
                                 }
                             });
                             ui.end_row();
+                        });
+                    // A linha não serial: outros postos para a mesma operação, e o que
+                    // volta ou sai depois dela. Fica recolhido enquanto ninguém usa.
+                    let usado = !o.paralelas.is_empty() || o.retrabalho > 0.0 || o.refugo > 0.0;
+                    egui::CollapsingHeader::new(tx("rot-rede"))
+                        .id_salt(("rede", usado))
+                        .default_open(usado)
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(tx("rot-paralelas_ajuda")).small().weak());
+                            let mut tirar = None;
+                            for (k, par) in o.paralelas.iter_mut().enumerate() {
+                                ui.push_id(("par", k), |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add_sized(
+                                            [150.0, 22.0],
+                                            egui::TextEdit::singleline(&mut par.recurso)
+                                                .hint_text(tx("rot-recurso_dica")),
+                                        );
+                                        ui.label(RichText::new(tx("rot-capacidade")).weak());
+                                        ui.add(
+                                            crate::widgets::arrasto(&mut par.capacidade)
+                                                .range(1..=1000),
+                                        );
+                                        distribuicao(ui, "tempo_par", &mut par.tempo);
+                                        if ui.small_button("×").clicked() {
+                                            tirar = Some(k);
+                                        }
+                                    });
+                                });
+                            }
+                            if let Some(k) = tirar {
+                                o.paralelas.remove(k);
+                            }
+                            if ui.button(widgets::mais(tx("rot-nova_paralela"))).clicked() {
+                                o.paralelas.push(Paralela {
+                                    recurso: String::new(),
+                                    capacidade: 1,
+                                    tempo: o.tempo.clone(),
+                                });
+                            }
+                            ui.add_space(4.0);
+                            // As frações são guardadas de 0 a 1 e mostradas em porcentagem.
+                            let porcento = |ui: &mut Ui, x: &mut f64| {
+                                let mut pct = (*x * 100.0 * 10.0).round() / 10.0;
+                                ui.add(
+                                    crate::widgets::arrasto(&mut pct)
+                                        .range(0.0..=95.0)
+                                        .speed(0.5)
+                                        .suffix(" %"),
+                                );
+                                *x = pct / 100.0;
+                            };
+                            ui.horizontal(|ui| {
+                                widgets::rotulo(
+                                    ui,
+                                    tx("rot-retrabalho"),
+                                    tx("rot-retrabalho_ajuda"),
+                                );
+                                porcento(ui, &mut o.retrabalho);
+                                if o.retrabalho > 0.0 {
+                                    ui.label(RichText::new(tx("rot-volta_para")).weak());
+                                    let lista = anteriores.get(&id).cloned().unwrap_or_default();
+                                    let atual = o
+                                        .volta_para
+                                        .and_then(|v| lista.iter().find(|(i, _)| *i == v))
+                                        .map_or(tx("rot-volta_esta").to_string(), |(_, n)| {
+                                            n.clone()
+                                        });
+                                    egui::ComboBox::from_id_salt("volta")
+                                        .selected_text(atual)
+                                        .width(220.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(
+                                                &mut o.volta_para,
+                                                None,
+                                                tx("rot-volta_esta"),
+                                            );
+                                            for (i, n) in &lista {
+                                                ui.selectable_value(&mut o.volta_para, Some(*i), n);
+                                            }
+                                        });
+                                }
+                            });
+                            ui.horizontal(|ui| {
+                                widgets::rotulo(ui, tx("rot-refugo"), tx("rot-refugo_ajuda"));
+                                porcento(ui, &mut o.refugo);
+                            });
                         });
                     if !variantes.is_empty() {
                         egui::CollapsingHeader::new(tx("rot-tempos_variante"))

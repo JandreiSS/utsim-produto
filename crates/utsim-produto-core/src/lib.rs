@@ -48,7 +48,7 @@ pub use fases::{Decisao, Fase, ModeloFases};
 pub use fmea::{LinhaFmea, TipoFmea};
 pub use qfd::Qfd;
 pub use requisitos::{PedidoMudanca, Requisito, TipoRequisito};
-pub use roteiros::{Caracteristica, Classe, EstudoCapacidade, Operacao};
+pub use roteiros::{Caracteristica, Classe, EstudoCapacidade, Operacao, Paralela};
 
 /// Versão do formato de `produto.json`. Um arquivo de formato maior é recusado.
 pub const FORMATO: u32 = 1;

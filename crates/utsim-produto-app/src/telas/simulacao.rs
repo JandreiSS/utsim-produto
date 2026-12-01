@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText, Ui};
 use utsim_produto_core::corrida::Resultado;
-use utsim_produto_core::simulacao::{self, Config, Linha, Mensagem};
+use utsim_produto_core::simulacao::{self, Config, Mensagem, Rede};
 use utsim_produto_core::{Erro, Projeto};
 use utsim_ui_tema::arquivos::{self, Filtro, Tipo};
 
@@ -65,13 +65,15 @@ impl Estado {
         // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
         let antes = p.simulacao.clone().unwrap_or_default();
         let mut cfg = antes.clone();
-        let l = match p.linha() {
+        let rede = match p.rede() {
             Err(e) => {
                 // Ainda não há linha: diz o que falta e leva até lá.
-                // O exemplo só cabe num documento ainda sem estrutura.
+                // Os exemplos só cabem num documento ainda sem estrutura: a bicicleta, em
+                // série, e a cadeira, com estações em paralelo, desvio, retrabalho e refugo.
                 let mut botoes = vec![tx("app-estrutura"), tx("app-roteiros")];
                 if p.itens.is_empty() {
                     botoes.push(tx("app-ver_exemplo"));
+                    botoes.push(tx("sim-exemplo_rede"));
                 }
                 match crate::visual::estado_vazio(
                     ui,
@@ -82,14 +84,16 @@ impl Estado {
                 ) {
                     Some(0) => self.ir_para = Some(crate::app::Tela::Estrutura),
                     Some(1) => self.ir_para = Some(crate::app::Tela::Roteiros),
-                    Some(_) => crate::exemplo::da_ferramenta(p),
+                    Some(2) => crate::exemplo::da_ferramenta(p),
+                    Some(_) => crate::exemplo::cadeira(p),
                     None => {}
                 }
                 return msg;
             }
-            Ok(l) => l,
+            Ok(r) => r,
         };
-        diagrama(ui, &l, cfg.intervalo, medido.as_deref());
+        let l = &rede.linha;
+        diagrama(ui, &rede, cfg.intervalo, medido.as_deref());
 
         // A corrida, numa linha só, com o Simular agora ao lado: o resultado fica logo abaixo
         // do desenho, sem rolar a tela.
@@ -144,7 +148,8 @@ impl Estado {
         }
 
         ui.add_space(10.0);
-        tabela_da_linha(ui, &l);
+        tabela_da_linha(ui, &rede);
+        let _ = l;
 
         ui.add_space(10.0);
         ui.strong(tx("sim-gerar_titulo"));
@@ -297,7 +302,7 @@ fn indicador(ui: &mut Ui, rotulo: &str, valor: &str, detalhe: &str) {
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.set_width(210.0);
+            ui.set_width(196.0);
             ui.set_min_height(64.0);
             ui.vertical(|ui| {
                 ui.label(RichText::new(rotulo).small().weak());
@@ -361,6 +366,17 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
                 )
             }),
         );
+        if r.refugados > 0.0 {
+            indicador(
+                ui,
+                tx("sim-kpi_refugo"),
+                &dec(r.refugados, 0),
+                &fx(
+                    "sim-kpi_refugo_det",
+                    &[("pct", sx(dec(100.0 * r.refugados / r.chegaram.max(1.0), 1)))],
+                ),
+            );
+        }
     });
     if r.saturada()
         && let Some(g) = gargalo
@@ -389,7 +405,11 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
                 ui.label(RichText::new(tx(h)).weak());
             }
             ui.end_row();
+            let mut fila_anterior = String::new();
             for x in &r.recursos {
+                // Estações em paralelo dividem a fila: os números dela aparecem uma vez.
+                let mesma_fila = !x.fila.is_empty() && x.fila == fila_anterior;
+                fila_anterior = x.fila.clone();
                 ui.label(&x.nome);
                 ui.horizontal(|ui| {
                     let cor = if x.ocupacao >= 0.98 {
@@ -419,9 +439,15 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
                     );
                     ui.colored_label(cor, format!("{} %", dec(100.0 * x.ocupacao, 0)));
                 });
-                ui.label(dec(x.fila_media, 1));
-                ui.label(dec(x.fila_maxima, 0));
-                ui.label(dec(x.espera, 1));
+                if mesma_fila {
+                    ui.label(RichText::new(tx("sim-mesma_fila")).weak());
+                    ui.label("");
+                    ui.label("");
+                } else {
+                    ui.label(dec(x.fila_media, 1));
+                    ui.label(dec(x.fila_maxima, 0));
+                    ui.label(dec(x.espera, 1));
+                }
                 ui.label(dec(x.atendidos, 0));
                 ui.end_row();
             }
@@ -459,8 +485,10 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
     );
 }
 
-/// A tabela da linha: cada recurso com a capacidade e o tempo médio de cada variante.
-fn tabela_da_linha(ui: &mut Ui, l: &Linha) {
+/// A tabela da linha: cada recurso com a capacidade e o tempo médio de cada variante. Uma
+/// estação em paralelo diz com quem divide a fila.
+fn tabela_da_linha(ui: &mut Ui, rede: &Rede) {
+    let l = &rede.linha;
     ui.strong(tx("sim-linha"));
     egui::Grid::new("linha")
         .striped(true)
@@ -472,8 +500,23 @@ fn tabela_da_linha(ui: &mut Ui, l: &Linha) {
                 ui.label(RichText::new(fx("sim-tempo_de", &[("nome", sx(f.nome.clone()))])).weak());
             }
             ui.end_row();
-            for r in &l.recursos {
-                ui.label(&r.nome);
+            for (e, r) in l.recursos.iter().enumerate() {
+                // A primeira estação do grupo dá o nome à fila; as outras trabalham com ela.
+                let principal = rede
+                    .grupos
+                    .iter()
+                    .find(|g| g.estacoes.len() > 1 && g.estacoes[1..].contains(&e))
+                    .map(|g| l.recursos[g.estacoes[0]].nome.clone());
+                ui.horizontal(|ui| {
+                    ui.label(&r.nome);
+                    if let Some(nome) = principal {
+                        ui.label(
+                            RichText::new(fx("sim-paralela_de", &[("recurso", sx(nome))]))
+                                .small()
+                                .weak(),
+                        );
+                    }
+                });
                 ui.label(r.capacidade.to_string());
                 for t in &r.tempos {
                     ui.label(t.as_ref().map_or("—".to_string(), |d| {
@@ -490,6 +533,7 @@ fn tabela_da_linha(ui: &mut Ui, l: &Linha) {
         ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
     }
 }
+
 /// Um nome de arquivo a partir do nome do projeto.
 fn nome_arquivo(s: &str) -> String {
     let t: String = s
@@ -500,42 +544,18 @@ fn nome_arquivo(s: &str) -> String {
     if t.is_empty() { "produto".into() } else { t }
 }
 
-/// A carga estimada de cada recurso: tempo médio ponderado pela demanda das variantes,
-/// dividido pela capacidade e pelo intervalo entre chegadas (acima de 1, a fila cresce).
-pub fn cargas(l: &Linha, intervalo: f64) -> Vec<f64> {
-    let total: f64 = l.fluxos.iter().map(|f| f.demanda.max(0.0)).sum();
-    l.recursos
-        .iter()
-        .map(|r| {
-            let media: f64 = r
-                .tempos
-                .iter()
-                .zip(&l.fluxos)
-                .map(|(t, f)| {
-                    let peso = if total > 0.0 {
-                        f.demanda.max(0.0) / total
-                    } else {
-                        1.0 / l.fluxos.len().max(1) as f64
-                    };
-                    peso * t.as_ref().map_or(0.0, |d| d.mean())
-                })
-                .sum();
-            if intervalo > 0.0 {
-                media / (r.capacidade.max(1) as f64 * intervalo)
-            } else {
-                0.0
-            }
-        })
-        .collect()
-}
-
-/// A linha desenhada: chegada, um bloco por recurso com a carga estimada (o gargalo em
-/// destaque) e a saída.
-fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64, medido: Option<&[(String, f64)]>) {
-    use eframe::egui::{Align2, CornerRadius, FontId, Rect, Sense, Shape, Stroke, pos2, vec2};
+/// A rede desenhada em camadas: a chegada, um bloco por estação com a carga estimada (ou a
+/// ocupação medida) e o gargalo em destaque, e a saída. As estações em paralelo ficam
+/// empilhadas dentro do mesmo contorno; as setas mostram por onde cada variante segue; o
+/// retrabalho e o refugo vêm escritos embaixo do posto.
+fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, f64)]>) {
+    use eframe::egui::{
+        Align2, CornerRadius, FontId, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2,
+    };
+    let l = &rede.linha;
     // Com uma corrida em dia, cada bloco mostra a ocupação medida; sem ela, a carga
     // estimada pela média dos tempos.
-    let estimada = cargas(l, intervalo);
+    let estimada = rede.cargas(intervalo);
     let carga: Vec<f64> = l
         .recursos
         .iter()
@@ -555,46 +575,171 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64, medido: Option<&[(String, f6
         .iter()
         .enumerate()
         .max_by(|a, b| a.1.total_cmp(b.1))
+        .filter(|(_, c)| **c > 0.0)
         .map(|(i, _)| i);
-    let w = 150.0;
-    let vao = 34.0;
-    let h = 92.0;
-    let n = l.recursos.len();
-    let largura = 2.0 * 96.0 + n as f32 * (w + vao) + vao;
+
+    // As setas: por onde os fluxos passam, sem repetir. `None` é a chegada (na origem) ou a
+    // saída (no destino).
+    let mut arestas: Vec<(Option<usize>, Option<usize>, Vec<usize>)> = Vec::new();
+    for (k, caminho) in rede.caminhos.iter().enumerate() {
+        let mut anterior = None;
+        let destinos = caminho.iter().map(|x| Some(x.grupo)).chain([None]);
+        for destino in destinos {
+            match arestas
+                .iter_mut()
+                .find(|(a, b, _)| *a == anterior && *b == destino)
+            {
+                Some((_, _, fluxos)) => fluxos.push(k),
+                None => arestas.push((anterior, destino, vec![k])),
+            }
+            anterior = destino;
+        }
+    }
+
+    // A geometria: a caixa de uma estação encolhe até caber na largura da tela.
+    let niveis = rede.niveis();
+    let camadas = niveis.iter().max().map_or(0, |m| m + 1);
+    let (h, vao) = (92.0_f32, 40.0_f32);
+    let w = ((ui.available_width() - 2.0 * 96.0 - vao * (camadas as f32 + 1.0))
+        / camadas.max(1) as f32)
+        .clamp(112.0, 150.0);
+    let entre_estacoes = 6.0;
+    // O que cada grupo escreve embaixo: uma linha por desvio diferente dos fluxos.
+    let mut notas: Vec<Vec<(String, bool)>> = vec![Vec::new(); rede.grupos.len()];
+    for caminho in &rede.caminhos {
+        for passo in caminho {
+            let pct = |x: f64| sx(dec(100.0 * x, 0));
+            if passo.retrabalho > 0.0 {
+                let destino = &rede.grupos[caminho[passo.volta].grupo];
+                let nota = fx(
+                    "sim-volta",
+                    &[
+                        ("pct", pct(passo.retrabalho)),
+                        ("recurso", sx(l.recursos[destino.estacoes[0]].nome.clone())),
+                    ],
+                );
+                if !notas[passo.grupo].iter().any(|(t, _)| *t == nota) {
+                    notas[passo.grupo].push((nota, false));
+                }
+            }
+            if passo.refugo > 0.0 {
+                let nota = fx("sim-refugo_pct", &[("pct", pct(passo.refugo))]);
+                if !notas[passo.grupo].iter().any(|(t, _)| *t == nota) {
+                    notas[passo.grupo].push((nota, true));
+                }
+            }
+        }
+    }
+    let altura = |g: usize| {
+        let n = rede.grupos[g].estacoes.len() as f32;
+        n * h + (n - 1.0) * entre_estacoes
+    };
+    let rodape = |g: usize| 24.0 + 15.0 * notas[g].len() as f32;
+    // A faixa de cima é a principal: a chegada, a saída e a primeira estação de cada camada
+    // ficam nela. Numa camada que alguma seta pula (um desvio que nem todos fazem), a faixa
+    // principal fica livre para a seta passar, e os grupos descem uma faixa.
+    let camada_de = |x: &Option<usize>, fim: bool| match x {
+        Some(g) => niveis[*g] as isize,
+        None if fim => camadas as isize,
+        None => -1,
+    };
+    let mut altura_da_camada = vec![0.0_f32; camadas];
+    for (c, alt) in altura_da_camada.iter_mut().enumerate() {
+        let pulada = arestas.iter().any(|(de, ate, _)| {
+            camada_de(de, false) < c as isize && (c as isize) < camada_de(ate, true)
+        });
+        if pulada {
+            *alt = h + 24.0;
+        }
+    }
+    let mut topo_do_grupo = vec![0.0_f32; rede.grupos.len()];
+    for g in 0..rede.grupos.len() {
+        let c = niveis[g];
+        topo_do_grupo[g] = altura_da_camada[c];
+        altura_da_camada[c] += altura(g) + rodape(g);
+    }
+    let total = altura_da_camada.iter().copied().fold(h + 24.0, f32::max);
+    let largura = 2.0 * 96.0 + camadas as f32 * (w + vao) + vao;
     egui::ScrollArea::horizontal()
         .id_salt("diagrama")
         .show(ui, |ui| {
-            let (area, _) = ui.allocate_exact_size(vec2(largura, h + 30.0), Sense::hover());
+            let (area, _) = ui.allocate_exact_size(vec2(largura, total + 22.0), Sense::hover());
             let p = ui.painter_at(area);
             let texto = ui.visuals().text_color();
             let fraco = ui.visuals().weak_text_color();
-            let y = area.top() + 10.0;
-            let seta = |de: f32, ate: f32| {
-                let m = y + h / 2.0;
-                p.line_segment([pos2(de, m), pos2(ate - 6.0, m)], Stroke::new(2.0, fraco));
+            let y0 = area.top() + 22.0;
+            let caixa_do_grupo = |g: usize| {
+                let x = area.left() + 96.0 + vao + niveis[g] as f32 * (w + vao);
+                Rect::from_min_size(pos2(x, y0 + topo_do_grupo[g]), vec2(w, altura(g)))
+            };
+            let seta = |de: Pos2, ate: Pos2| {
+                let d = ate - de;
+                let n = d.length().max(1.0);
+                let u = d / n;
+                let lado = vec2(-u.y, u.x);
+                p.line_segment([de, ate - u * 6.0], Stroke::new(2.0, fraco));
                 p.add(Shape::convex_polygon(
-                    vec![
-                        pos2(ate, m),
-                        pos2(ate - 8.0, m - 5.0),
-                        pos2(ate - 8.0, m + 5.0),
-                    ],
+                    vec![ate, ate - u * 8.0 + lado * 5.0, ate - u * 8.0 - lado * 5.0],
                     fraco,
                     Stroke::NONE,
                 ));
             };
-            // A chegada: um círculo com as variantes.
-            let c = pos2(area.left() + 46.0, y + h / 2.0);
-            p.circle_filled(c, 34.0, crate::visual::tinta(40));
-            p.circle_stroke(c, 34.0, Stroke::new(1.5, crate::COR_APP));
+            // A chegada e a saída, na faixa principal.
+            let meio = y0 + h / 2.0;
+            let chegada = pos2(area.left() + 46.0, meio);
+            let x_saida = area.left() + 96.0 + vao + camadas as f32 * (w + vao);
+            let saida = Rect::from_min_size(pos2(x_saida, meio - 24.0), vec2(80.0, 48.0));
+
+            // As setas saem e chegam na altura da primeira estação do grupo (é onde a fila
+            // está).
+            for (de, ate, fluxos) in &arestas {
+                let origem = match de {
+                    Some(g) => {
+                        let c = caixa_do_grupo(*g);
+                        pos2(c.right() + 4.0, c.top() + h / 2.0)
+                    }
+                    None => chegada + vec2(36.0, 0.0),
+                };
+                let destino = match ate {
+                    Some(g) => {
+                        let c = caixa_do_grupo(*g);
+                        pos2(c.left() - 4.0, c.top() + h / 2.0)
+                    }
+                    None => saida.left_center() - vec2(4.0, 0.0),
+                };
+                seta(origem, destino);
+                // Onde os fluxos se separam, a seta diz quem vai por ela.
+                let bifurca = arestas.iter().filter(|(a, _, _)| a == de).count() > 1;
+                if bifurca && fluxos.len() < l.fluxos.len() {
+                    let nomes: Vec<&str> =
+                        fluxos.iter().map(|k| l.fluxos[*k].nome.as_str()).collect();
+                    // Numa seta reta, o nome vai por cima; numa inclinada, ao lado dela.
+                    let meio_da_seta = origem + (destino - origem) * 0.5;
+                    let (onde, alinhamento) = if (destino.y - origem.y).abs() < 12.0 {
+                        (meio_da_seta - vec2(0.0, 9.0), Align2::CENTER_CENTER)
+                    } else {
+                        (meio_da_seta + vec2(8.0, 0.0), Align2::LEFT_CENTER)
+                    };
+                    p.text(
+                        onde,
+                        alinhamento,
+                        nomes.join(", "),
+                        FontId::proportional(11.0),
+                        fraco,
+                    );
+                }
+            }
+            p.circle_filled(chegada, 34.0, crate::visual::tinta(40));
+            p.circle_stroke(chegada, 34.0, Stroke::new(1.5, crate::COR_APP));
             p.text(
-                c - vec2(0.0, 8.0),
+                chegada - vec2(0.0, 8.0),
                 Align2::CENTER_CENTER,
                 tx("sim-chegada"),
                 FontId::proportional(12.5),
                 texto,
             );
             p.text(
-                c + vec2(0.0, 10.0),
+                chegada + vec2(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 fx(
                     "sim-a_cada",
@@ -606,114 +751,163 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64, medido: Option<&[(String, f6
                 FontId::proportional(11.0),
                 fraco,
             );
-            let mut x = area.left() + 96.0;
-            for (i, r) in l.recursos.iter().enumerate() {
-                seta(x - 16.0, x + vao - 4.0);
-                x += vao;
-                let caixa = Rect::from_min_size(pos2(x, y), vec2(w, h));
-                let rho = carga[i];
-                let cor = if rho >= 0.98 {
-                    crate::visual::VERMELHO
-                } else if rho >= 0.85 {
-                    crate::visual::AMARELO
-                } else {
-                    crate::visual::VERDE
-                };
-                let eh_gargalo = gargalo == Some(i) && rho > 0.0;
-                p.rect(
-                    caixa,
-                    CornerRadius::same(10),
-                    if eh_gargalo {
-                        crate::visual::tinta(70)
-                    } else {
-                        crate::visual::tinta(22)
-                    },
-                    Stroke::new(
-                        if eh_gargalo { 2.2 } else { 1.2 },
-                        if eh_gargalo {
-                            crate::COR_APP
-                        } else {
-                            crate::visual::tinta(140)
-                        },
-                    ),
-                    egui::StrokeKind::Inside,
-                );
-                // A fila: pequenos quadrados à esquerda.
-                for k in 0..3 {
-                    let q = Rect::from_min_size(
-                        pos2(caixa.left() + 10.0 + k as f32 * 9.0, caixa.top() + 12.0),
-                        vec2(7.0, 7.0),
-                    );
-                    p.rect_filled(q, CornerRadius::same(1), fraco);
-                }
-                p.text(
-                    pos2(caixa.left() + 12.0, caixa.top() + 36.0),
-                    Align2::LEFT_CENTER,
-                    &r.nome,
-                    FontId::proportional(14.5),
-                    texto,
-                );
-                if r.capacidade > 1 {
-                    p.text(
-                        pos2(caixa.right() - 10.0, caixa.top() + 15.0),
-                        Align2::RIGHT_CENTER,
-                        format!("× {}", r.capacidade),
-                        FontId::proportional(12.0),
-                        fraco,
-                    );
-                }
-                let barra = Rect::from_min_size(
-                    pos2(caixa.left() + 12.0, caixa.top() + 56.0),
-                    vec2(w - 24.0, 8.0),
-                );
-                p.rect_filled(
-                    barra,
-                    CornerRadius::same(4),
-                    egui::Color32::from_black_alpha(90),
-                );
-                p.rect_filled(
-                    Rect::from_min_size(
-                        barra.min,
-                        vec2(barra.width() * rho.min(1.0) as f32, barra.height()),
-                    ),
-                    CornerRadius::same(4),
-                    cor,
-                );
-                p.text(
-                    pos2(caixa.left() + 12.0, caixa.bottom() - 13.0),
-                    Align2::LEFT_CENTER,
-                    fx(chave_carga, &[("pct", sx(format!("{:.0}", 100.0 * rho)))]),
-                    FontId::proportional(11.5),
-                    cor,
-                );
-                if eh_gargalo {
-                    p.text(
-                        pos2(caixa.center().x, caixa.bottom() + 12.0),
-                        Align2::CENTER_CENTER,
-                        tx("sim-gargalo"),
-                        FontId::proportional(12.0),
-                        crate::COR_APP,
-                    );
-                }
-                x += w;
-            }
-            seta(x + 4.0, x + vao - 4.0);
-            x += vao;
-            let s = Rect::from_min_size(pos2(x, y + h / 2.0 - 24.0), vec2(80.0, 48.0));
             p.rect(
-                s,
+                saida,
                 CornerRadius::same(24),
                 crate::visual::tinta(40),
                 Stroke::new(1.5, crate::COR_APP),
                 egui::StrokeKind::Inside,
             );
             p.text(
-                s.center(),
+                saida.center(),
                 Align2::CENTER_CENTER,
                 tx("sim-saida"),
                 FontId::proportional(12.5),
                 texto,
             );
+
+            // Os grupos: uma caixa por estação, empilhadas quando trabalham em paralelo.
+            for (g, grupo) in rede.grupos.iter().enumerate() {
+                let corpo = caixa_do_grupo(g);
+                if grupo.estacoes.len() > 1 {
+                    crate::visual::tracejado(&p, corpo.expand(5.0), crate::visual::tinta(160));
+                    p.text(
+                        pos2(corpo.right() + 3.0, corpo.top() - 13.0),
+                        Align2::RIGHT_CENTER,
+                        tx("sim-paralelo"),
+                        FontId::proportional(10.5),
+                        fraco,
+                    );
+                }
+                for (pos, &e) in grupo.estacoes.iter().enumerate() {
+                    let r = &l.recursos[e];
+                    let caixa = Rect::from_min_size(
+                        pos2(
+                            corpo.left(),
+                            corpo.top() + pos as f32 * (h + entre_estacoes),
+                        ),
+                        vec2(w, h),
+                    );
+                    let rho = carga[e];
+                    let cor = if rho >= 0.98 {
+                        crate::visual::VERMELHO
+                    } else if rho >= 0.85 {
+                        crate::visual::AMARELO
+                    } else {
+                        crate::visual::VERDE
+                    };
+                    let eh_gargalo = gargalo == Some(e);
+                    p.rect(
+                        caixa,
+                        CornerRadius::same(10),
+                        if eh_gargalo {
+                            crate::visual::tinta(70)
+                        } else {
+                            crate::visual::tinta(22)
+                        },
+                        Stroke::new(
+                            if eh_gargalo { 2.2 } else { 1.2 },
+                            if eh_gargalo {
+                                crate::COR_APP
+                            } else {
+                                crate::visual::tinta(140)
+                            },
+                        ),
+                        egui::StrokeKind::Inside,
+                    );
+                    // A fila: pequenos quadrados à esquerda, só na primeira estação do grupo
+                    // (as outras dividem a mesma).
+                    if pos == 0 {
+                        for k in 0..3 {
+                            let q = Rect::from_min_size(
+                                pos2(caixa.left() + 10.0 + k as f32 * 9.0, caixa.top() + 12.0),
+                                vec2(7.0, 7.0),
+                            );
+                            p.rect_filled(q, CornerRadius::same(1), fraco);
+                        }
+                    }
+                    // O nome não sai da caixa: a letra encolhe até caber e, se ainda assim
+                    // não couber, o que sobra é cortado.
+                    let mut letra = 14.0_f32;
+                    while letra > 11.0
+                        && p.layout_no_wrap(r.nome.clone(), FontId::proportional(letra), texto)
+                            .size()
+                            .x
+                            > w - 22.0
+                    {
+                        letra -= 0.5;
+                    }
+                    p.with_clip_rect(caixa.shrink(8.0)).text(
+                        pos2(caixa.left() + 12.0, caixa.top() + 36.0),
+                        Align2::LEFT_CENTER,
+                        &r.nome,
+                        FontId::proportional(letra),
+                        texto,
+                    );
+                    if r.capacidade > 1 {
+                        p.text(
+                            pos2(caixa.right() - 10.0, caixa.top() + 15.0),
+                            Align2::RIGHT_CENTER,
+                            format!("× {}", r.capacidade),
+                            FontId::proportional(12.0),
+                            fraco,
+                        );
+                    }
+                    let barra = Rect::from_min_size(
+                        pos2(caixa.left() + 12.0, caixa.top() + 56.0),
+                        vec2(w - 24.0, 8.0),
+                    );
+                    p.rect_filled(
+                        barra,
+                        CornerRadius::same(4),
+                        egui::Color32::from_black_alpha(90),
+                    );
+                    p.rect_filled(
+                        Rect::from_min_size(
+                            barra.min,
+                            vec2(barra.width() * rho.clamp(0.0, 1.0) as f32, barra.height()),
+                        ),
+                        CornerRadius::same(4),
+                        cor,
+                    );
+                    p.text(
+                        pos2(caixa.left() + 12.0, caixa.bottom() - 13.0),
+                        Align2::LEFT_CENTER,
+                        fx(chave_carga, &[("pct", sx(format!("{:.0}", 100.0 * rho)))]),
+                        FontId::proportional(11.5),
+                        cor,
+                    );
+                    // "gargalo" fica no canto de cima, junto da capacidade.
+                    if eh_gargalo {
+                        let x = if r.capacidade > 1 { 34.0 } else { 10.0 };
+                        p.text(
+                            pos2(caixa.right() - x, caixa.top() + 15.0),
+                            Align2::RIGHT_CENTER,
+                            tx("sim-gargalo"),
+                            FontId::proportional(11.5),
+                            crate::COR_APP,
+                        );
+                    }
+                }
+                // Embaixo do grupo: o que volta e o que sai.
+                for (n, (nota, refugo)) in notas[g].iter().enumerate() {
+                    let faixa = Rect::from_min_max(
+                        pos2(corpo.left(), corpo.bottom()),
+                        pos2(corpo.right() + vao - 6.0, area.bottom()),
+                    );
+                    p.with_clip_rect(faixa).text(
+                        pos2(corpo.left() + 4.0, corpo.bottom() + 14.0 + 15.0 * n as f32),
+                        Align2::LEFT_CENTER,
+                        nota,
+                        FontId::proportional(11.5),
+                        if *refugo {
+                            crate::visual::VERMELHO
+                        } else {
+                            crate::visual::AMARELO
+                        },
+                    );
+                }
+            }
         });
     ui.label(
         egui::RichText::new(if medido.is_some() {
@@ -724,6 +918,9 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64, medido: Option<&[(String, f6
         .weak()
         .small(),
     );
+    if !rede.em_serie() {
+        ui.label(egui::RichText::new(tx("sim-rede_ajuda")).weak().small());
+    }
 }
 
 /// O caminho absoluto (para abrir o modelo de outro app, em outra pasta de trabalho).
