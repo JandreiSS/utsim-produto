@@ -312,6 +312,11 @@ impl Projeto {
                 t.requisito = None;
             }
         }
+        for l in &mut self.fmea {
+            if l.requisito == Some(id) {
+                l.requisito = None;
+            }
+        }
         true
     }
 

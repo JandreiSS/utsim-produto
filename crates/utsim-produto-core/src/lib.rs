@@ -8,6 +8,7 @@
 //! - [`estrutura`]: os itens, a lista de materiais em vários níveis e as variantes.
 //! - [`roteiros`]: as operações de cada item e as características críticas (LIE, LSE).
 //! - [`qfd`]: a casa da qualidade (necessidades × características técnicas).
+//! - [`fmea`]: a FMEA de projeto e de processo, com o NPR e a prioridade de ação.
 //! - [`simulacao`]: o modelo do UTSim gerado a partir do produto, ou os tempos e as
 //!   características gravados num modelo que já existe.
 //! - [`corrida`]: o modelo rodado aqui mesmo, com o motor do simulador, e o resultado.
@@ -30,6 +31,7 @@ pub mod estrutura;
 pub mod estudo;
 pub mod evidencia;
 pub mod fases;
+pub mod fmea;
 pub mod juntar;
 pub mod ligacoes;
 pub mod pasta;
@@ -43,6 +45,7 @@ use serde::{Deserialize, Serialize};
 pub use estrutura::{Componente, Item, TipoItem, Troca, Variante};
 pub use estudo::Ferramenta;
 pub use fases::{Decisao, Fase, ModeloFases};
+pub use fmea::{LinhaFmea, TipoFmea};
 pub use qfd::Qfd;
 pub use requisitos::{PedidoMudanca, Requisito, TipoRequisito};
 pub use roteiros::{Caracteristica, Classe, EstudoCapacidade, Operacao};
@@ -83,6 +86,9 @@ pub struct Projeto {
     pub caracteristicas: Vec<Caracteristica>,
     #[serde(default)]
     pub qfd: Qfd,
+    /// As linhas da FMEA, de projeto e de processo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fmea: Vec<LinhaFmea>,
     /// Os parâmetros da corrida e onde gerar o modelo (a tela da simulação), quando alguém
     /// mexeu neles; `None`: os padrões.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -140,6 +146,7 @@ impl Projeto {
             operacoes: Vec::new(),
             caracteristicas: Vec::new(),
             qfd: Qfd::default(),
+            fmea: Vec::new(),
             simulacao: None,
             resultado: None,
             modelo: None,
@@ -194,6 +201,7 @@ impl Projeto {
         v.extend(self.variantes.iter().map(|x| x.id));
         v.extend(self.operacoes.iter().map(|x| x.id));
         v.extend(self.caracteristicas.iter().map(|x| x.id));
+        v.extend(self.fmea.iter().map(|x| x.id));
         v
     }
 

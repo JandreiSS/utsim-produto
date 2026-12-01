@@ -280,7 +280,16 @@ fn cada_exemplo_traz_so_o_que_e_da_ferramenta() {
             Ferramenta::Fases => (false, false, true, false, false),
             Ferramenta::Estrutura => (false, false, false, true, false),
             Ferramenta::Roteiros | Ferramenta::Simulacao => (false, false, false, true, true),
+            Ferramenta::Fmea => (false, false, false, false, false),
         };
+        // A FMEA só vem no estudo dela, e sem ligação com o que ficou de fora.
+        assert_eq!(!p.fmea.is_empty(), f == Ferramenta::Fmea, "{f:?}");
+        assert!(p.fmea.iter().all(|l| {
+            l.item.is_none()
+                && l.operacao.is_none()
+                && l.requisito.is_none()
+                && l.caracteristica.is_none()
+        }));
         assert_eq!(tem, esperado, "{f:?}");
         // Nenhuma ligação aponta para o que ficou de fora do estudo.
         for e in p.requisitos.iter().flat_map(|r| &r.especificacoes) {

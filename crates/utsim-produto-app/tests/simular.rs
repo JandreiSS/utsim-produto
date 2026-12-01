@@ -210,6 +210,7 @@ fn cada_ferramenta_grava_o_seu_relatorio() {
                     tx("sim-col_espera"),
                 ]
             }
+            Ferramenta::Fmea => vec![tx("ex-fmea_m1"), tx("fmea-ap_alta"), tx("ex-fmea_a3")],
         };
         for t in esperado {
             assert!(html.contains(t), "{f:?}: falta {t}");

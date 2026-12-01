@@ -3,6 +3,7 @@
 pub mod diario;
 pub mod estrutura;
 pub mod fases;
+pub mod fmea;
 pub mod qfd;
 pub mod requisitos;
 pub mod roteiros;

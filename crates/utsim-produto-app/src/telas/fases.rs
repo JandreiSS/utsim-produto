@@ -46,6 +46,8 @@ pub fn nome_regra(r: Regra) -> &'static str {
         Regra::Caracteristicas => "regra-caracteristicas",
         Regra::Capacidade => "regra-capacidade",
         Regra::Modelo => "regra-modelo",
+        Regra::FmeaProjeto => "regra-fmea_projeto",
+        Regra::FmeaProcesso => "regra-fmea_processo",
     })
 }
 
@@ -59,6 +61,7 @@ fn tela_da_regra(r: Regra) -> crate::app::Tela {
         Regra::Roteiros => Tela::Roteiros,
         Regra::Caracteristicas | Regra::Capacidade => Tela::Caracteristicas,
         Regra::Modelo => Tela::Simulacao,
+        Regra::FmeaProjeto | Regra::FmeaProcesso => Tela::Fmea,
     }
 }
 

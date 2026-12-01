@@ -178,6 +178,11 @@ pub fn bicicleta(p: &mut Projeto) {
             n.requisito = Some(leve);
         }
     }
+    // A FMEA: duas linhas de projeto e duas de processo, ligadas ao que acabou de nascer.
+    linhas_fmea(
+        p,
+        Some((bike, quadro, corte, solda, segura, quadro_req, c1, c2)),
+    );
     // A primeira fase com entregas e um aprovador.
     if let Some(f) = p.fases.fases.first_mut() {
         f.entregas.push(Entrega {
@@ -239,9 +244,102 @@ pub fn da_ferramenta(p: &mut Projeto) {
             p.operacoes = tudo.operacoes;
             p.caracteristicas = tudo.caracteristicas;
         }
+        // O estudo só de FMEA não tem a que ligar: as linhas vêm com o texto delas.
+        F::Fmea => {
+            p.fmea = tudo.fmea;
+            for l in &mut p.fmea {
+                l.item = None;
+                l.operacao = None;
+                l.requisito = None;
+                l.caracteristica = None;
+            }
+        }
     }
     p.proximo_id = p.proximo_id.max(tudo.proximo_id);
     if p.nome.trim().is_empty() {
         p.nome = tx("ex-bicicleta").to_string();
+    }
+}
+
+/// Os ids do exemplo a que as linhas da FMEA se ligam: a bicicleta, o quadro, o corte, a
+/// solda, o requisito de segurança, o do quadro e as duas características.
+type Ligacoes = (u32, u32, u32, u32, u32, u32, u32, u32);
+
+/// Acrescenta só as linhas de FMEA do exemplo, sem ligação com o resto (para um documento
+/// que já tem outras coisas).
+pub fn fmea(p: &mut Projeto) {
+    linhas_fmea(p, None);
+}
+
+/// As quatro linhas de FMEA da bicicleta. Com `ligar`, apontam para os itens, as operações,
+/// os requisitos e as características do exemplo.
+fn linhas_fmea(p: &mut Projeto, ligar: Option<Ligacoes>) {
+    use utsim_produto_core::fmea::TipoFmea;
+    // Projeto: a solda do quadro, que pode trincar em uso (alta, com ação escrita).
+    let id = p.nova_linha_fmea(TipoFmea::Projeto);
+    if let Some(l) = p.linha_fmea_mut(id) {
+        l.funcao = tx("ex-fmea_f1").into();
+        l.modo = tx("ex-fmea_m1").into();
+        l.efeito = tx("ex-fmea_e1").into();
+        l.causa = tx("ex-fmea_c1").into();
+        l.prevencao = tx("ex-fmea_p1").into();
+        l.deteccao = tx("ex-fmea_d1").into();
+        (l.s, l.o, l.d) = (Some(10), Some(3), Some(5));
+        l.acao = tx("ex-fmea_a1").into();
+        l.responsavel = "Bruno".into();
+        if let Some((_, quadro, _, _, _, quadro_req, _, c2)) = ligar {
+            l.item = Some(quadro);
+            l.requisito = Some(quadro_req);
+            l.caracteristica = Some(c2);
+        }
+    }
+    // Projeto: o freio na chuva (alta, ainda sem ação: a tela avisa).
+    let id = p.nova_linha_fmea(TipoFmea::Projeto);
+    if let Some(l) = p.linha_fmea_mut(id) {
+        l.funcao = tx("ex-fmea_f2").into();
+        l.modo = tx("ex-fmea_m2").into();
+        l.efeito = tx("ex-fmea_e2").into();
+        l.causa = tx("ex-fmea_c2").into();
+        l.deteccao = tx("ex-ver_pista").into();
+        (l.s, l.o, l.d) = (Some(9), Some(4), Some(3));
+        if let Some((bike, _, _, _, segura, _, _, _)) = ligar {
+            l.item = Some(bike);
+            l.requisito = Some(segura);
+        }
+    }
+    // Processo: a porosidade na solda, com a ação feita e a ocorrência revista.
+    let id = p.nova_linha_fmea(TipoFmea::Processo);
+    if let Some(l) = p.linha_fmea_mut(id) {
+        l.funcao = tx("ex-op_solda").into();
+        l.modo = tx("ex-fmea_m3").into();
+        l.efeito = tx("ex-fmea_e3").into();
+        l.causa = tx("ex-fmea_c3").into();
+        l.prevencao = tx("ex-fmea_p3").into();
+        l.deteccao = tx("ex-fmea_d3").into();
+        (l.s, l.o, l.d) = (Some(8), Some(6), Some(6));
+        l.acao = tx("ex-fmea_a3").into();
+        l.responsavel = "Ana".into();
+        l.acao_tomada = tx("ex-fmea_t3").into();
+        l.o2 = Some(2);
+        if let Some((_, quadro, _, solda, _, _, _, _)) = ligar {
+            l.operacao = Some(solda);
+            l.item = Some(quadro);
+        }
+    }
+    // Processo: o corte fora do comprimento, controlado pela característica do quadro.
+    let id = p.nova_linha_fmea(TipoFmea::Processo);
+    if let Some(l) = p.linha_fmea_mut(id) {
+        l.funcao = tx("ex-op_corte").into();
+        l.modo = tx("ex-fmea_m4").into();
+        l.efeito = tx("ex-req_quadro").into();
+        l.causa = tx("ex-fmea_c4").into();
+        l.prevencao = tx("ex-fmea_p4").into();
+        l.deteccao = tx("ex-fmea_d4").into();
+        (l.s, l.o, l.d) = (Some(7), Some(4), Some(3));
+        if let Some((_, quadro, corte, _, _, _, c1, _)) = ligar {
+            l.operacao = Some(corte);
+            l.item = Some(quadro);
+            l.caracteristica = Some(c1);
+        }
     }
 }

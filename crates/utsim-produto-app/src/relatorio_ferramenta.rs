@@ -28,6 +28,7 @@ pub fn da_tela(t: Tela) -> Option<Ferramenta> {
         Tela::Estrutura | Tela::Variantes => Ferramenta::Estrutura,
         Tela::Roteiros | Tela::Caracteristicas => Ferramenta::Roteiros,
         Tela::Simulacao => Ferramenta::Simulacao,
+        Tela::Fmea => Ferramenta::Fmea,
         Tela::Inicio | Tela::Visao | Tela::Diario => return None,
     })
 }
@@ -41,6 +42,7 @@ fn prefixo(f: Ferramenta) -> &'static str {
         Ferramenta::Estrutura => "estrutura",
         Ferramenta::Roteiros => "roteiros",
         Ferramenta::Simulacao => "simulacao",
+        Ferramenta::Fmea => "fmea",
     }
 }
 
@@ -124,8 +126,154 @@ pub fn documento(p: &Projeto, f: Ferramenta, autor: &str, data: &str) -> Documen
         Ferramenta::Estrutura => estrutura(&mut doc, p),
         Ferramenta::Roteiros => roteiros(&mut doc, p),
         Ferramenta::Simulacao => simulacao(&mut doc, p),
+        Ferramenta::Fmea => fmea(&mut doc, p),
     }
     doc
+}
+
+/// A FMEA: o retrato e, para cada tipo, as linhas na ordem de agir, com o antes e o depois.
+fn fmea(doc: &mut Document, p: &Projeto) {
+    use crate::telas::fmea::{nome_ap, nome_tipo};
+    use utsim_produto_core::fmea::TipoFmea;
+    if p.fmea.is_empty() {
+        doc.para(tx("rel-nenhuma"));
+        return;
+    }
+    let r = p.resumo_fmea(None);
+    doc.kpis(vec![
+        Kpi {
+            label: tx("fmea-linhas").into(),
+            value: r.linhas.to_string(),
+            note: format!("{} / {}", r.avaliadas, r.linhas),
+        },
+        Kpi {
+            label: tx("fmea-ap_alta").into(),
+            value: r.alta.to_string(),
+            note: String::new(),
+        },
+        Kpi {
+            label: tx("fmea-ap_media").into(),
+            value: r.media.to_string(),
+            note: String::new(),
+        },
+        Kpi {
+            label: tx("fmea-ap_baixa").into(),
+            value: r.baixa.to_string(),
+            note: String::new(),
+        },
+    ]);
+    if r.sem_acao > 0 {
+        doc.callout(
+            Tone::Warn,
+            tx("fmea-ap_alta"),
+            &fx("fmea-sem_acao", &[("n", (r.sem_acao as i64).into())]),
+        );
+    }
+    if r.criticas_sem_controle > 0 {
+        doc.callout(
+            Tone::Warn,
+            tx("fmea-caracteristica"),
+            &fx(
+                "fmea-criticas_sem_controle",
+                &[("n", (r.criticas_sem_controle as i64).into())],
+            ),
+        );
+    }
+    let nota = |x: Option<u8>| x.map_or("—".to_string(), |x| x.to_string());
+    for tipo in TipoFmea::TODOS {
+        let ordem = p.fmea_ordenada(tipo);
+        if ordem.is_empty() {
+            continue;
+        }
+        doc.heading(nome_tipo(tipo));
+        let linhas: Vec<Vec<String>> = ordem
+            .iter()
+            .filter_map(|id| p.linha_fmea(*id))
+            .map(|l| {
+                vec![
+                    l.funcao.clone(),
+                    l.modo.clone(),
+                    l.efeito.clone(),
+                    nota(l.s),
+                    l.causa.clone(),
+                    nota(l.o),
+                    [l.prevencao.trim(), l.deteccao.trim()]
+                        .into_iter()
+                        .filter(|t| !t.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    nota(l.d),
+                    l.npr().map_or("—".to_string(), |n| n.to_string()),
+                    l.ap().map_or("—".to_string(), |a| nome_ap(a).0.to_string()),
+                ]
+            })
+            .collect();
+        doc.table(
+            nome_tipo(tipo),
+            &[
+                tx(match tipo {
+                    TipoFmea::Projeto => "fmea-funcao",
+                    TipoFmea::Processo => "fmea-etapa",
+                }),
+                tx("fmea-modo"),
+                tx("fmea-efeito"),
+                "S",
+                tx("fmea-causa"),
+                "O",
+                tx("fmea-controles"),
+                "D",
+                tx("fmea-npr"),
+                tx("fmea-ap"),
+            ],
+            linhas,
+            &[1.6, 1.8, 1.8, 0.35, 1.8, 0.35, 1.8, 0.35, 0.55, 0.8],
+        );
+        // As ações, só das linhas que têm alguma coisa escrita ou revista.
+        let acoes: Vec<Vec<String>> = ordem
+            .iter()
+            .filter_map(|id| p.linha_fmea(*id))
+            .filter(|l| {
+                !l.acao.trim().is_empty()
+                    || !l.acao_tomada.trim().is_empty()
+                    || l.revisao().is_some()
+            })
+            .map(|l| {
+                let depois = l.revisao().map_or("—".to_string(), |r| {
+                    format!(
+                        "{} {} → {} ({})",
+                        tx("fmea-npr"),
+                        r.rpn_before,
+                        r.rpn_after,
+                        nome_ap(r.ap_after).0
+                    )
+                });
+                vec![
+                    l.modo.clone(),
+                    l.acao.clone(),
+                    l.responsavel.clone(),
+                    l.prazo.clone(),
+                    l.acao_tomada.clone(),
+                    depois,
+                ]
+            })
+            .collect();
+        if !acoes.is_empty() {
+            doc.table(
+                tx("fmea-passo_acao"),
+                &[
+                    tx("fmea-modo"),
+                    tx("fmea-acao"),
+                    tx("fmea-responsavel"),
+                    tx("fmea-prazo"),
+                    tx("fmea-acao_tomada"),
+                    tx("fmea-passo_depois"),
+                ],
+                acoes,
+                &[1.8, 2.2, 1.0, 0.9, 2.0, 1.6],
+            );
+        }
+    }
+    doc.para(tx("fmea-rel_legenda"));
 }
 
 /// A árvore dos requisitos em profundidade: `(nível, id)`.

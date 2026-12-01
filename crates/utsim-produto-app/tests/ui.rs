@@ -13,7 +13,7 @@ use utsim_produto_core::pasta;
 use utsim_produto_core::simulacao::{self, Config};
 use utsim_ui_tema::captura::{Captura, Imagem};
 
-const TELAS: [Tela; 13] = [
+const TELAS: [Tela; 14] = [
     Tela::Requisitos,
     Tela::Rastreabilidade,
     Tela::Mudancas,
@@ -23,6 +23,7 @@ const TELAS: [Tela; 13] = [
     Tela::Variantes,
     Tela::Roteiros,
     Tela::Caracteristicas,
+    Tela::Fmea,
     Tela::Simulacao,
     Tela::Diario,
     Tela::Inicio,
@@ -164,6 +165,7 @@ fn capturas() {
         (F::Estrutura, "produto_estudo_estrutura"),
         (F::Roteiros, "produto_estudo_roteiros"),
         (F::Simulacao, "produto_estudo_simulacao"),
+        (F::Fmea, "produto_estudo_fmea"),
     ] {
         app.novo_estudo(f, true);
         let img = cap.imagem(3, |ui| app.draw(ui));
@@ -275,6 +277,7 @@ fn capturas() {
         (Tela::Roteiros, "produto_roteiros"),
         (Tela::Variantes, "produto_variantes"),
         (Tela::Caracteristicas, "produto_caracteristicas"),
+        (Tela::Fmea, "produto_fmea"),
     ] {
         app.tela = t;
         let img = cap.imagem(3, |ui| app.draw(ui));

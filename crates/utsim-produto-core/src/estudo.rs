@@ -31,16 +31,19 @@ pub enum Ferramenta {
     Roteiros,
     /// A linha para a simulação: estrutura, roteiros e o modelo.
     Simulacao,
+    /// A FMEA de projeto e de processo.
+    Fmea,
 }
 
 impl Ferramenta {
-    pub const TODAS: [Ferramenta; 6] = [
+    pub const TODAS: [Ferramenta; 7] = [
         Ferramenta::Requisitos,
         Ferramenta::Qfd,
         Ferramenta::Fases,
         Ferramenta::Estrutura,
         Ferramenta::Roteiros,
         Ferramenta::Simulacao,
+        Ferramenta::Fmea,
     ];
 }
 

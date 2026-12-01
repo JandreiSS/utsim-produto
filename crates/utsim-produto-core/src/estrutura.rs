@@ -224,6 +224,15 @@ impl Projeto {
                 c.operacao = None;
             }
         }
+        // As linhas da FMEA ficam, com a função por extenso, sem a ligação.
+        for l in &mut self.fmea {
+            if l.item == Some(id) {
+                l.item = None;
+            }
+            if l.operacao.is_some_and(|o| ops.contains(&o)) {
+                l.operacao = None;
+            }
+        }
     }
 
     /// Tira uma variante e os tempos das operações para ela.
@@ -242,6 +251,11 @@ impl Projeto {
                 c.operacao = None;
             }
         }
+        for l in &mut self.fmea {
+            if l.operacao == Some(id) {
+                l.operacao = None;
+            }
+        }
     }
 
     /// Tira uma característica; as especificações ligadas a ela ficam sem característica.
@@ -252,6 +266,11 @@ impl Projeto {
                 if e.caracteristica == Some(id) {
                     e.caracteristica = None;
                 }
+            }
+        }
+        for l in &mut self.fmea {
+            if l.caracteristica == Some(id) {
+                l.caracteristica = None;
             }
         }
     }

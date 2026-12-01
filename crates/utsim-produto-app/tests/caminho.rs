@@ -102,6 +102,7 @@ fn o_proximo_leva_pelo_caminho_do_projeto() {
         Tela::Estrutura,
         Tela::Roteiros,
         Tela::Caracteristicas,
+        Tela::Fmea,
         Tela::Simulacao,
         Tela::Fases,
     ] {

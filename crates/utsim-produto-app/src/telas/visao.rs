@@ -63,6 +63,13 @@ fn passos(p: &Projeto) -> Vec<Passo> {
             situacao: None,
         },
         Passo {
+            tela: Tela::Fmea,
+            nome: tx("app-fmea"),
+            texto: tx("vis-fmea"),
+            quantos: p.fmea.len(),
+            situacao: None,
+        },
+        Passo {
             tela: Tela::Simulacao,
             nome: tx("app-simulacao"),
             texto: tx("vis-simulacao"),

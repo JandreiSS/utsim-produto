@@ -10,7 +10,7 @@ abre direto um projeto.
 
 ## O Início e as ferramentas
 
-O app abre no **Início**. No alto ficam as seis ferramentas, cada uma num cartão que diz o que
+O app abre no **Início**. No alto ficam as sete ferramentas, cada uma num cartão que diz o que
 ela faz:
 
 | Ferramenta | Telas |
@@ -21,6 +21,7 @@ ela faz:
 | Estrutura do produto | Estrutura, Variantes |
 | Roteiros e características | Roteiros, Características, Estrutura |
 | Linha para a simulação | Para a simulação, Estrutura, Variantes, Roteiros, Características |
+| FMEA | FMEA |
 
 Cada ferramenta funciona de dois jeitos:
 
@@ -70,7 +71,7 @@ usuário do computador; troque no **Início**, onde também ficam "Abrir projeto
 
 A **Visão geral** mostra os passos de quem monta um projeto, na ordem, com o que cada um já
 tem e um botão para ir: Requisitos, Casa da qualidade, Estrutura, Roteiros, Características,
-Para a simulação e Fases e portões. É ali também que se escreve o nome e a descrição do
+FMEA, Para a simulação e Fases e portões. É ali também que se escreve o nome e a descrição do
 produto. Um projeto novo já vem com cinco fases: Ideia, Conceito, Projeto, Validação e
 Lançamento.
 
@@ -225,6 +226,40 @@ A coluna **Cpk** mostra o último estudo de capacidade que voltou do UTSim Quali
 1,33 para cima, amarelo de 1,00 a 1,33 e vermelho abaixo de 1,00. Passe o ponteiro para ver o
 histórico com o Cp, o Cpk, o Pp e o Ppk.
 
+## FMEA
+
+A FMEA lista o que pode falhar, por quê e o que fazer antes que falhe. Há duas, cada uma na
+sua aba:
+
+- **De projeto**: cada linha parte de um item e da função dele (o que ele pode deixar de
+  fazer).
+- **De processo**: cada linha parte de uma operação do roteiro (o que pode dar errado nela).
+
+O editor da linha segue cinco passos: **o que pode falhar** (função ou etapa, modo de falha,
+efeito e a severidade), **por quê** (a causa e a ocorrência), **o que já controla** (prevenção,
+detecção e a nota da detecção), **o que fazer** (ação recomendada, responsável e prazo) e
+**depois da ação** (o que foi feito e as notas revistas). As três notas vão de 1 a 10, em dez
+botões: um clique escolhe, outro clique no mesmo limpa, e o ponteiro em cima explica a escala.
+
+Com as três notas, o app calcula o **NPR** (S × O × D) e a **prioridade de ação** (alta, média
+ou baixa), pela tabela da família UTSim: a severidade pesa primeiro, depois a ocorrência e a
+detecção. Por isso uma falha de severidade 10 pode ter prioridade alta com um NPR menor que o
+de outra. A lista vem na ordem de agir, e a faixa de cima conta quantas há de cada prioridade,
+quantas de prioridade alta ainda estão sem ação e quantas de severidade 9 ou 10 ainda não têm
+característica crítica. Revistas as notas, a linha mostra o NPR e a prioridade de antes e de
+depois.
+
+Num projeto, a FMEA conversa com as outras ferramentas:
+
+- **Trazer os itens da estrutura** e **Trazer as operações dos roteiros** criam uma linha para
+  cada item fabricado ou operação que ainda não tem nenhuma.
+- Cada linha pode apontar o **requisito** que deixa de ser atendido e a **característica
+  crítica** que controla a falha. **Criar característica** faz a característica a partir da
+  linha, na operação e no item dela, com classe crítica quando a severidade é 9 ou 10.
+- No checklist do portão, a evidência "Linhas da FMEA de projeto resolvidas" (e a de processo)
+  conta as linhas com as três notas e, se a prioridade é alta, com a ação escrita. O modelo
+  APQP já vem com "FMEA de projeto feita" e "FMEA de processo feita" ligados a elas.
+
 ## Para a simulação
 
 A tela desenha a linha que os roteiros pedem, da chegada à saída, com a carga estimada de
@@ -280,6 +315,8 @@ HTML (abre no navegador) e em PDF, na pasta `relatorios` ao lado do projeto ou d
 - **Estrutura do produto**: os itens, a explosão de cada produto e de cada variante, e as
   variantes.
 - **Roteiros e características**: as operações de cada item e as características críticas.
+- **FMEA**: o retrato das prioridades e, para cada tipo, as linhas na ordem de agir e as
+  ações com o antes e o depois.
 - **Linha para a simulação**: a linha, a corrida e o resultado da última simulação.
 
 Cada clique grava um arquivo novo, com a data e a hora no nome, e a barra oferece "Mostrar no
@@ -295,6 +332,8 @@ Dentro de um projeto, o que nasce numa ferramenta aparece nas outras:
   operação no modelo e recebe o Cpk do UTSim Qualidade; a rastreabilidade mostra a corrente
   inteira, do requisito ao Cpk;
 - os **roteiros** viram a linha da simulação, com as variantes da estrutura;
+- a **FMEA** nasce dos itens e das operações, aponta o requisito ameaçado e cria a
+  característica crítica que controla a falha;
 - o **checklist dos portões** mostra a evidência que o projeto dá a cada item.
 
 ## Com os outros apps

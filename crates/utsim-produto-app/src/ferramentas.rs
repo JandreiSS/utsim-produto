@@ -23,6 +23,7 @@ pub fn nome(f: Ferramenta) -> &'static str {
         Ferramenta::Estrutura => "fer-estrutura",
         Ferramenta::Roteiros => "fer-roteiros",
         Ferramenta::Simulacao => "fer-simulacao",
+        Ferramenta::Fmea => "fer-fmea",
     })
 }
 
@@ -35,6 +36,7 @@ pub fn texto(f: Ferramenta) -> &'static str {
         Ferramenta::Estrutura => "fer-estrutura_texto",
         Ferramenta::Roteiros => "fer-roteiros_texto",
         Ferramenta::Simulacao => "fer-simulacao_texto",
+        Ferramenta::Fmea => "fer-fmea_texto",
     })
 }
 
@@ -54,6 +56,7 @@ pub fn telas(f: Ferramenta) -> &'static [Tela] {
             Tela::Roteiros,
             Tela::Caracteristicas,
         ],
+        Ferramenta::Fmea => &[Tela::Fmea],
     }
 }
 
@@ -85,6 +88,7 @@ pub fn nome_tela(t: Tela) -> &'static str {
         Tela::Variantes => "app-variantes",
         Tela::Roteiros => "app-roteiros",
         Tela::Caracteristicas => "app-caracteristicas",
+        Tela::Fmea => "app-fmea",
         Tela::Simulacao => "app-simulacao",
         Tela::Diario => "app-diario",
     })
@@ -124,7 +128,10 @@ pub fn cartoes(ui: &mut Ui, cor: Color32, aberta: Option<Ferramenta>) -> Option<
             .color(ui.visuals().weak_text_color()),
     );
     ui.add_space(8.0);
-    let colunas = if largura >= 900.0 {
+    // Sete cartões: quatro por fileira numa janela larga (duas fileiras), três numa média.
+    let colunas = if largura >= 1040.0 {
+        4
+    } else if largura >= 900.0 {
         3
     } else if largura >= 560.0 {
         2
@@ -150,7 +157,10 @@ pub fn cartoes(ui: &mut Ui, cor: Color32, aberta: Option<Ferramenta>) -> Option<
 }
 
 fn cartao(ui: &mut Ui, f: Ferramenta, cor: Color32, largura: f32, aberta: bool) -> Option<Escolha> {
-    let altura = 138.0;
+    // No cartão estreito (quatro por fileira), o texto e os botões usam a largura toda, por
+    // baixo do desenho; no largo, ficam ao lado dele.
+    let estreito = largura < 300.0;
+    let altura = if estreito { 158.0 } else { 138.0 };
     let (r, resp) = ui.allocate_exact_size(vec2(largura, altura), Sense::hover());
     let mut escolha = None;
     if !ui.is_rect_visible(r) {
@@ -172,11 +182,18 @@ fn cartao(ui: &mut Ui, f: Ferramenta, cor: Color32, largura: f32, aberta: bool) 
     };
     let p = ui.painter().clone();
     p.rect(r, CornerRadius::same(8), fundo, borda, StrokeKind::Inside);
-    let icone = Rect::from_min_size(r.min + vec2(14.0, 14.0), vec2(44.0, 44.0));
+    let lado = if estreito { 36.0 } else { 44.0 };
+    let icone = Rect::from_min_size(r.min + vec2(14.0, 14.0), vec2(lado, lado));
     p.rect_filled(icone, CornerRadius::same(8), cor.gamma_multiply(0.22));
-    pintar(&p, icone.shrink(10.0), f, cor);
+    pintar(&p, icone.shrink(if estreito { 8.0 } else { 10.0 }), f, cor);
     let x = icone.right() + 12.0;
     let w = (r.right() - 14.0 - x).max(40.0);
+    // Onde começam e quanto medem a descrição e os botões.
+    let (x_texto, w_texto) = if estreito {
+        (r.left() + 14.0, r.width() - 28.0)
+    } else {
+        (x, w)
+    };
     let mut job = egui::text::LayoutJob::simple_singleline(
         nome(f).to_string(),
         FontId::proportional(16.5),
@@ -185,23 +202,32 @@ fn cartao(ui: &mut Ui, f: Ferramenta, cor: Color32, largura: f32, aberta: bool) 
     job.wrap = egui::text::TextWrapping::truncate_at_width(w);
     let titulo = p.layout_job(job);
     let h_titulo = titulo.size().y;
-    p.galley(pos2(x, r.top() + 13.0), titulo, v.strong_text_color());
+    let topo_titulo = if estreito {
+        icone.center().y - h_titulo / 2.0
+    } else {
+        r.top() + 13.0
+    };
+    p.galley(pos2(x, topo_titulo), titulo, v.strong_text_color());
     let desc = p.layout(
         texto(f).to_string(),
         FontId::proportional(13.0),
         v.weak_text_color(),
-        w,
+        w_texto,
     );
-    let topo_desc = r.top() + 13.0 + h_titulo + 3.0;
+    let topo_desc = if estreito {
+        icone.bottom() + 8.0
+    } else {
+        r.top() + 13.0 + h_titulo + 3.0
+    };
     let botoes = Rect::from_min_max(
-        pos2(x, r.bottom() - 40.0),
+        pos2(x_texto, r.bottom() - 40.0),
         pos2(r.right() - 12.0, r.bottom() - 10.0),
     );
     p.with_clip_rect(Rect::from_min_max(
-        pos2(x, topo_desc),
+        pos2(x_texto, topo_desc),
         pos2(r.right() - 8.0, botoes.top() - 2.0),
     ))
-    .galley(pos2(x, topo_desc), desc, v.weak_text_color());
+    .galley(pos2(x_texto, topo_desc), desc, v.weak_text_color());
     // Os botões ficam num filho que não mexe no cursor da linha dos cartões.
     let mut filho = ui.new_child(
         UiBuilder::new()
@@ -223,7 +249,7 @@ fn cartao(ui: &mut Ui, f: Ferramenta, cor: Color32, largura: f32, aberta: bool) 
     {
         escolha = Some(Escolha::Exemplo(f));
     }
-    if aberta {
+    if aberta && !estreito {
         p.text(
             pos2(r.right() - 12.0, r.top() + 12.0),
             Align2::RIGHT_TOP,
@@ -310,6 +336,15 @@ pub fn pintar(p: &egui::Painter, r: Rect, f: Ferramenta, cor: Color32) {
             p.line_segment([at(0.24, 0.5), at(0.38, 0.5)], st);
             p.line_segment([at(0.62, 0.5), at(0.76, 0.5)], st);
             p.line_segment([at(0.0, 0.92), at(1.0, 0.92)], st);
+        }
+        // O aviso: um triângulo com a exclamação dentro.
+        Ferramenta::Fmea => {
+            p.add(Shape::closed_line(
+                vec![at(0.5, 0.04), at(1.0, 0.94), at(0.0, 0.94)],
+                st,
+            ));
+            p.line_segment([at(0.5, 0.36), at(0.5, 0.64)], st);
+            p.circle_filled(at(0.5, 0.79), 0.045 * w, cor);
         }
         // A carga dos recursos: três barras, a do meio mais alta (o gargalo).
         Ferramenta::Simulacao => {

@@ -20,6 +20,7 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Simular agora.** A tela "Para a simulação" roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem gravar arquivo: mostra quantos saíram, a cadência, o tempo de atravessamento, o gargalo medido e, por recurso, ocupação, fila e espera (e, com variantes, o que saiu de cada uma). O desenho da linha passa a mostrar a ocupação medida, o resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele. Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
 - **Relatório de cada ferramenta** em HTML e PDF, pelo botão "Relatório" na barra de baixo: requisitos com a rastreabilidade, casa da qualidade (matriz, importância, telhado e avaliação), fases, estrutura com a explosão por produto e variante, roteiros com as características e a linha com o resultado da simulação. Sai na pasta `relatorios` ao lado do projeto ou do estudo, e um clique mostra o arquivo.
 
+- **FMEA, a sétima ferramenta.** De projeto (cada linha parte de um item e da função dele) e de processo (cada linha parte de uma operação), em duas abas. O editor segue cinco passos: o que pode falhar, por quê, o que já controla, o que fazer e depois da ação. Com a severidade, a ocorrência e a detecção (de 1 a 10, em dez botões), o app calcula o NPR e a prioridade de ação pela tabela da família, e a lista vem na ordem de agir, com o antes e o depois de cada ação. Abre sozinha, num estudo de um arquivo só, com exemplo e relatório em HTML e PDF, ou dentro de um projeto, onde "Trazer os itens da estrutura" e "Trazer as operações dos roteiros" criam as linhas, cada linha aponta o requisito ameaçado e "Criar característica" faz a característica crítica que controla a falha. O checklist do portão ganha a evidência das linhas resolvidas, e o modelo APQP já vem com "FMEA de projeto feita" e "FMEA de processo feita" ligados a ela.
 - **Nome do estudo no começo.** O cartão de uma ferramenta pergunta o nome do estudo antes de abri-lo (com o exemplo, já sugere o dele). Enter começa, Esc cancela, e dá para deixar em branco. O nome aparece na barra lateral e nos relatórios, e o Salvar já vem com ele.
 - **Próximo passo.** Na barra de baixo, à direita, o botão "Próximo: … →" leva à tela seguinte do caminho (a ordem da Visão geral); no fim de um estudo, ele abre "Levar para um projeto".
 
@@ -33,6 +34,8 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - Um aviso comprido na barra de baixo empurrava os botões para fora: agora ele encolhe com reticências e aparece inteiro ao passar o ponteiro.
 
 ### Alterado
+- O Início mostra os sete cartões em quatro por fileira numa janela larga (duas fileiras, como antes).
+- Na barra lateral, "Para a simulação" passa para o grupo Produto, depois da FMEA, e o grupo Simulação sai: assim o Diário continua à vista numa janela de altura comum.
 - Em "Para a simulação", a corrida fica numa linha só e o Simular agora e o resultado vêm logo abaixo do desenho da linha; a tabela dos tempos e o gerar/atualizar modelo descem.
 - No checklist do portão, o seletor "Evidência" fica na cor do app quando o item está ligado.
 - Manual e README atualizados com as ferramentas sozinhas, a conversa entre elas, a simulação e os relatórios.

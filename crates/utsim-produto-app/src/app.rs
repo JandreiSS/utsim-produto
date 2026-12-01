@@ -31,6 +31,8 @@ pub enum Tela {
     Variantes,
     Roteiros,
     Caracteristicas,
+    /// A FMEA de projeto e de processo.
+    Fmea,
     Simulacao,
     Diario,
 }
@@ -122,6 +124,7 @@ pub struct App {
     pub estrutura: telas::estrutura::Estado,
     pub roteiros: telas::roteiros::Estado,
     pub simulacao: telas::simulacao::Estado,
+    pub fmea: telas::fmea::Estado,
     /// O pedido de outro app (`--utsim-pedido`), respondido ao fechar, e o que impediu.
     pub pedido: Option<(utsim_troca::Pedido, Option<String>)>,
     /// O diário da pasta aberta (as gravações de cada pessoa).
@@ -191,6 +194,7 @@ impl App {
             estrutura: Default::default(),
             roteiros: Default::default(),
             simulacao: Default::default(),
+            fmea: Default::default(),
             pedido: None,
             compartilhado: None,
             chave: None,
@@ -320,6 +324,7 @@ impl App {
         self.fases = Default::default();
         self.qfd = Default::default();
         self.simulacao = Default::default();
+        self.fmea = Default::default();
         self.tela = Tela::Visao;
         self.mensagem.clear();
     }
@@ -1286,6 +1291,7 @@ impl App {
                     Tela::Variantes => self.estrutura.variantes(ui, proj),
                     Tela::Roteiros => self.roteiros.roteiros(ui, proj),
                     Tela::Caracteristicas => msg = self.roteiros.caracteristicas(ui, proj),
+                    Tela::Fmea => msg = self.fmea.ui(ui, proj),
                     Tela::Simulacao => {
                         msg = self
                             .simulacao
@@ -1337,6 +1343,7 @@ impl App {
                 self.roteiros.ir_para.take(),
                 self.estrutura.ir_para.take(),
                 self.fases.ir_para.take(),
+                self.fmea.ir_para.take(),
             ]
             .into_iter()
             .flatten()
@@ -1410,7 +1417,8 @@ impl App {
                 Tela::Qfd => Proximo::Tela(Tela::Estrutura),
                 Tela::Estrutura | Tela::Variantes => Proximo::Tela(Tela::Roteiros),
                 Tela::Roteiros => Proximo::Tela(Tela::Caracteristicas),
-                Tela::Caracteristicas => Proximo::Tela(Tela::Simulacao),
+                Tela::Caracteristicas => Proximo::Tela(Tela::Fmea),
+                Tela::Fmea => Proximo::Tela(Tela::Simulacao),
                 Tela::Simulacao => Proximo::Tela(Tela::Fases),
                 Tela::Fases | Tela::Diario | Tela::Inicio => Proximo::Nada,
             },
@@ -1575,11 +1583,11 @@ impl App {
                     it(Tela::Variantes, tx("app-variantes")),
                     it(Tela::Roteiros, tx("app-roteiros")),
                     it(Tela::Caracteristicas, tx("app-caracteristicas")),
+                    it(Tela::Fmea, tx("app-fmea")),
+                    // A simulação fecha o grupo do produto: com a FMEA, um grupo só para
+                    // ela deixaria o Diário fora da barra numa janela de altura comum.
+                    it(Tela::Simulacao, tx("app-simulacao")),
                 ],
-            },
-            Grupo {
-                titulo: Some(tx("app-grupo_simulacao")),
-                itens: vec![it(Tela::Simulacao, tx("app-simulacao"))],
             },
             Grupo {
                 titulo: Some(tx("app-grupo_equipe")),
@@ -2099,6 +2107,7 @@ pub fn resumo_juntado(f: &utsim_produto_core::juntar::Juntado) -> String {
         (f.variantes, "app-variantes"),
         (f.operacoes, "app-roteiros"),
         (f.caracteristicas, "app-caracteristicas"),
+        (f.fmea, "app-fmea"),
     ] {
         if n > 0 {
             partes.push(format!("{}: {n}", tx(chave)));
@@ -2246,9 +2255,11 @@ pub fn fases_apqp() -> ModeloFases {
         m,
         &[
             (0, 1, Regra::Caracteristicas),
+            (1, 0, Regra::FmeaProjeto),
             (1, 1, Regra::Especificados),
             (1, 2, Regra::Verificados),
             (2, 0, Regra::Roteiros),
+            (2, 1, Regra::FmeaProcesso),
             (3, 1, Regra::Capacidade),
         ],
     )

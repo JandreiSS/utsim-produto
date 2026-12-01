@@ -33,6 +33,8 @@ pub struct Juntado {
     pub variantes: usize,
     pub operacoes: usize,
     pub caracteristicas: usize,
+    /// Linhas de FMEA.
+    pub fmea: usize,
     pub fases: FasesJuntadas,
 }
 
@@ -47,6 +49,7 @@ impl Juntado {
             + self.variantes
             + self.operacoes
             + self.caracteristicas
+            + self.fmea
             + usize::from(self.fases == FasesJuntadas::Trocadas)
     }
 }
@@ -85,6 +88,7 @@ impl Projeto {
         antigos.extend(outro.variantes.iter().map(|x| x.id));
         antigos.extend(outro.operacoes.iter().map(|x| x.id));
         antigos.extend(outro.caracteristicas.iter().map(|x| x.id));
+        antigos.extend(outro.fmea.iter().map(|x| x.id));
         // Os ids novos ficam reservados antes de qualquer coisa entrar: assim `novo_id` não
         // devolve duas vezes o mesmo.
         let mut reservados: Vec<Id> = Vec::new();
@@ -194,6 +198,18 @@ impl Projeto {
             c.operacao = mo(c.operacao);
             self.caracteristicas.push(c);
             feito.caracteristicas += 1;
+        }
+        // A FMEA: cada linha com as ligações que vieram junto.
+        for l in &outro.fmea {
+            let Some(id) = m(l.id) else { continue };
+            let mut l = l.clone();
+            l.id = id;
+            l.item = mo(l.item);
+            l.operacao = mo(l.operacao);
+            l.requisito = mo(l.requisito);
+            l.caracteristica = mo(l.caracteristica);
+            self.fmea.push(l);
+            feito.fmea += 1;
         }
 
         // A casa da qualidade: as linhas e as colunas que vêm entram depois das que já

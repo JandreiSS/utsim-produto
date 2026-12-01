@@ -18,6 +18,8 @@ utsim-model.workspace = true
 utsim-pasta.workspace = true
 # The signed journal (operations of each person) and the seals of the gates (P5, P6).
 utsim-diario.workspace = true
+# The FMEA rules shared by the family (RPN and the action priority table).
+utsim-ferramentas.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ron.workspace = true

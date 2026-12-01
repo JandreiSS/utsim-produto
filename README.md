@@ -2,7 +2,7 @@
 
 Este repositório tem o app de desenvolvimento de produto: requisitos com rastreabilidade,
 casa da qualidade, fases e portões, estrutura com variantes, roteiros com características
-críticas e a linha simulada. Cada ferramenta abre sozinha, num estudo de um arquivo só, ou
+críticas, FMEA de projeto e de processo e a linha simulada. Cada ferramenta abre sozinha, num estudo de um arquivo só, ou
 dentro de um projeto, onde elas conversam entre si. O manual está em
 `docs/manual/src/produto-app.md`. O app faz parte da família UTSim: cada app tem o seu repositório,
 e as bibliotecas que os apps compartilham ficam em

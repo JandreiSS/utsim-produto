@@ -31,10 +31,14 @@ pub enum Regra {
     Capacidade,
     /// O modelo da simulação gerado e em dia com os roteiros.
     Modelo,
+    /// As linhas da FMEA de projeto avaliadas e, com prioridade alta, com ação escrita.
+    FmeaProjeto,
+    /// O mesmo, para a FMEA de processo.
+    FmeaProcesso,
 }
 
 impl Regra {
-    pub const TODAS: [Regra; 8] = [
+    pub const TODAS: [Regra; 10] = [
         Regra::RequisitosCliente,
         Regra::Especificados,
         Regra::Verificados,
@@ -43,6 +47,8 @@ impl Regra {
         Regra::Caracteristicas,
         Regra::Capacidade,
         Regra::Modelo,
+        Regra::FmeaProjeto,
+        Regra::FmeaProcesso,
     ];
 }
 
@@ -139,6 +145,18 @@ impl Projeto {
                 1,
                 usize::from(self.modelo.is_some() && !self.modelo_desatualizado()),
             ),
+            Regra::FmeaProjeto | Regra::FmeaProcesso => {
+                let tipo = if regra == Regra::FmeaProjeto {
+                    crate::TipoFmea::Projeto
+                } else {
+                    crate::TipoFmea::Processo
+                };
+                let linhas: Vec<_> = self.fmea.iter().filter(|l| l.tipo == tipo).collect();
+                conta(
+                    linhas.len(),
+                    linhas.iter().filter(|l| l.resolvida()).count(),
+                )
+            }
         }
     }
 }
