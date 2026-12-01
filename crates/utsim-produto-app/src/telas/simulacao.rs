@@ -4,8 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Color32, RichText, Ui};
-use utsim_produto_core::Projeto;
-use utsim_produto_core::simulacao::{self, Linha, Mensagem};
+use utsim_produto_core::corrida::Resultado;
+use utsim_produto_core::simulacao::{self, Config, Linha, Mensagem};
+use utsim_produto_core::{Erro, Projeto};
 use utsim_ui_tema::arquivos::{self, Filtro, Tipo};
 
 use super::Msg;
@@ -19,6 +20,12 @@ pub struct Estado {
     pub ir_para: Option<crate::app::Tela>,
     pub existente: String,
     pub avisos: Vec<Mensagem>,
+    /// A corrida em andamento, noutra thread: o resultado chega por aqui.
+    correndo: Option<std::sync::mpsc::Receiver<Result<Resultado, Erro>>>,
+}
+
+fn dec(x: f64, casas: usize) -> String {
+    utsim_idiomas::marca_decimal(&format!("{x:.casas$}"))
 }
 
 fn filtro_ron() -> Filtro {
@@ -41,6 +48,20 @@ impl Estado {
     ) -> Msg {
         titulo(ui, tx("sim-titulo"), tx("sim-explicacao"));
         let mut msg = self.ligado(ui, p, pasta);
+        if let Some(m) = self.colher(ui, p) {
+            msg = Some(m);
+        }
+        // A ocupação medida na última corrida, enquanto ela vale para os roteiros de agora.
+        let medido: Option<Vec<(String, f64)>> = p
+            .resultado
+            .as_ref()
+            .filter(|_| !p.corrida_desatualizada())
+            .map(|r| {
+                r.recursos
+                    .iter()
+                    .map(|x| (x.nome.clone(), x.ocupacao))
+                    .collect()
+            });
         // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
         let antes = p.simulacao.clone().unwrap_or_default();
         let mut cfg = antes.clone();
@@ -67,7 +88,7 @@ impl Estado {
                 return msg;
             }
             Ok(l) => {
-                diagrama(ui, &l, cfg.intervalo);
+                diagrama(ui, &l, cfg.intervalo, medido.as_deref());
                 ui.add_space(8.0);
                 ui.strong(tx("sim-linha"));
                 egui::Grid::new("linha")
@@ -136,6 +157,26 @@ impl Estado {
         // O núcleo passa os tempos como estão: o modelo não tem unidade fixa.
         ui.label(RichText::new(tx("sim-unidade_tempo")).weak());
 
+        // Simular aqui mesmo: o mesmo motor do simulador, noutra thread.
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let livre = self.correndo.is_none();
+            if ui
+                .add_enabled(livre, utsim_ui_tema::widgets::primary(tx("sim-simular")))
+                .on_hover_text(tx("sim-simular_ajuda"))
+                .clicked()
+            {
+                self.iniciar(p, &cfg, ui.ctx());
+            }
+            if !livre {
+                ui.spinner();
+                ui.label(RichText::new(tx("sim-simulando")).weak());
+            }
+        });
+        if let Some(r) = &p.resultado {
+            resultado(ui, r, p.corrida_desatualizada());
+        }
+
         ui.add_space(10.0);
         ui.strong(tx("sim-gerar_titulo"));
         // Sem destino escolhido: o último modelo gerado, ou ao lado do projeto.
@@ -170,7 +211,7 @@ impl Estado {
             destino.trim().to_string()
         };
         if ui
-            .add(utsim_ui_tema::widgets::primary(tx("sim-gerar")))
+            .button(tx("sim-gerar"))
             .on_hover_text(tx("sim-gerar_ajuda"))
             .clicked()
         {
@@ -234,6 +275,221 @@ impl Estado {
     }
 }
 
+impl Estado {
+    /// Começa a corrida noutra thread, com uma cópia do projeto: a janela continua viva.
+    pub fn iniciar(&mut self, p: &Projeto, cfg: &Config, ctx: &egui::Context) {
+        let (envia, recebe) = std::sync::mpsc::channel();
+        let (p, cfg, ctx) = (p.clone(), cfg.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = envia.send(p.simular(&cfg));
+            ctx.request_repaint();
+        });
+        self.correndo = Some(recebe);
+    }
+
+    /// Há uma corrida em andamento.
+    pub fn simulando(&self) -> bool {
+        self.correndo.is_some()
+    }
+
+    /// Recolhe o resultado da corrida, quando chega, e o guarda no projeto.
+    fn colher(&mut self, ui: &Ui, p: &mut Projeto) -> Msg {
+        use std::sync::mpsc::TryRecvError;
+        let chegou = self.correndo.as_ref()?.try_recv();
+        match chegou {
+            Ok(Ok(r)) => {
+                self.correndo = None;
+                let n = r.replicacoes as i64;
+                p.resultado = Some(r);
+                Some(Ok(fx("sim-simulado", &[("n", n.into())])))
+            }
+            Ok(Err(e)) => {
+                self.correndo = None;
+                Some(Err(erro(&e)))
+            }
+            Err(TryRecvError::Empty) => {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(60));
+                None
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.correndo = None;
+                None
+            }
+        }
+    }
+}
+
+/// Um indicador grande: o rótulo, o valor e uma linha de detalhe.
+fn indicador(ui: &mut Ui, rotulo: &str, valor: &str, detalhe: &str) {
+    egui::Frame::new()
+        .fill(crate::visual::tinta(14))
+        .stroke(egui::Stroke::new(1.0, crate::visual::tinta(70)))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(210.0);
+            ui.set_min_height(64.0);
+            ui.vertical(|ui| {
+                ui.label(RichText::new(rotulo).small().weak());
+                ui.label(RichText::new(valor).size(22.0).strong());
+                ui.label(RichText::new(detalhe).small().weak());
+            });
+        });
+}
+
+/// O resultado da última corrida: os indicadores, o que cada recurso fez e, com mais de uma
+/// variante, o que saiu de cada uma.
+fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
+    use crate::visual::{AMARELO, VERDE, VERMELHO};
+    ui.add_space(8.0);
+    ui.strong(tx("sim-resultado"));
+    if para_tras {
+        ui.horizontal_wrapped(|ui| {
+            crate::visual::pilula(ui, tx("sim-para_tras_pilula"), AMARELO);
+            ui.label(tx("sim-res_para_tras"));
+        });
+    }
+    let gargalo = r.gargalo();
+    ui.horizontal_wrapped(|ui| {
+        indicador(
+            ui,
+            tx("sim-kpi_saida"),
+            &dec(r.produzidos, 0),
+            &fx(
+                "sim-kpi_saida_det",
+                &[
+                    ("chegaram", sx(dec(r.chegaram, 0))),
+                    ("min", sx(dec(r.produzidos_min, 0))),
+                    ("max", sx(dec(r.produzidos_max, 0))),
+                ],
+            ),
+        );
+        indicador(
+            ui,
+            tx("sim-kpi_cadencia"),
+            &r.intervalo_de_saida()
+                .map_or("—".to_string(), |x| dec(x, 1)),
+            "",
+        );
+        indicador(
+            ui,
+            tx("sim-kpi_atravessamento"),
+            &dec(r.atravessamento, 1),
+            &fx(
+                "sim-kpi_atravessamento_det",
+                &[("max", sx(dec(r.atravessamento_maximo, 1)))],
+            ),
+        );
+        indicador(
+            ui,
+            tx("sim-kpi_gargalo"),
+            gargalo.map_or("—", |g| g.nome.as_str()),
+            &gargalo.map_or(String::new(), |g| {
+                fx(
+                    "sim-ocupacao",
+                    &[("pct", sx(format!("{:.0}", 100.0 * g.ocupacao)))],
+                )
+            }),
+        );
+    });
+    if r.saturada()
+        && let Some(g) = gargalo
+    {
+        ui.add_space(4.0);
+        egui::Frame::group(ui.style())
+            .stroke(egui::Stroke::new(1.5, VERMELHO))
+            .show(ui, |ui| {
+                ui.set_max_width(860.0);
+                ui.label(fx("sim-saturada", &[("recurso", sx(g.nome.clone()))]));
+            });
+    }
+    ui.add_space(6.0);
+    egui::Grid::new("resultado")
+        .striped(true)
+        .spacing([18.0, 4.0])
+        .show(ui, |ui| {
+            for h in [
+                "sim-recurso",
+                "sim-col_ocupacao",
+                "sim-col_fila",
+                "sim-col_fila_max",
+                "sim-col_espera",
+                "sim-col_atendidos",
+            ] {
+                ui.label(RichText::new(tx(h)).weak());
+            }
+            ui.end_row();
+            for x in &r.recursos {
+                ui.label(&x.nome);
+                ui.horizontal(|ui| {
+                    let cor = if x.ocupacao >= 0.98 {
+                        VERMELHO
+                    } else if x.ocupacao >= 0.85 {
+                        AMARELO
+                    } else {
+                        VERDE
+                    };
+                    let (barra, _) =
+                        ui.allocate_exact_size(egui::vec2(90.0, 8.0), egui::Sense::hover());
+                    ui.painter().rect_filled(
+                        barra,
+                        egui::CornerRadius::same(4),
+                        Color32::from_black_alpha(90),
+                    );
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_size(
+                            barra.min,
+                            egui::vec2(
+                                barra.width() * x.ocupacao.clamp(0.0, 1.0) as f32,
+                                barra.height(),
+                            ),
+                        ),
+                        egui::CornerRadius::same(4),
+                        cor,
+                    );
+                    ui.colored_label(cor, format!("{} %", dec(100.0 * x.ocupacao, 0)));
+                });
+                ui.label(dec(x.fila_media, 1));
+                ui.label(dec(x.fila_maxima, 0));
+                ui.label(dec(x.espera, 1));
+                ui.label(dec(x.atendidos, 0));
+                ui.end_row();
+            }
+        });
+    if !r.fluxos.is_empty() {
+        ui.add_space(6.0);
+        ui.label(RichText::new(tx("sim-por_fluxo")).weak());
+        egui::Grid::new("resultado_fluxos")
+            .striped(true)
+            .spacing([18.0, 4.0])
+            .show(ui, |ui| {
+                for h in [
+                    "sim-col_fluxo",
+                    "sim-col_produzidos",
+                    "sim-kpi_atravessamento",
+                ] {
+                    ui.label(RichText::new(tx(h)).weak());
+                }
+                ui.end_row();
+                for f in &r.fluxos {
+                    ui.label(&f.nome);
+                    ui.label(dec(f.produzidos, 0));
+                    ui.label(dec(f.atravessamento, 1));
+                    ui.end_row();
+                }
+            });
+    }
+    ui.label(
+        RichText::new(fx(
+            "sim-resultado_explicacao",
+            &[("n", (r.replicacoes as i64).into())],
+        ))
+        .weak()
+        .small(),
+    );
+}
+
 /// Um nome de arquivo a partir do nome do projeto.
 fn nome_arquivo(s: &str) -> String {
     let t: String = s
@@ -275,9 +531,26 @@ pub fn cargas(l: &Linha, intervalo: f64) -> Vec<f64> {
 
 /// A linha desenhada: chegada, um bloco por recurso com a carga estimada (o gargalo em
 /// destaque) e a saída.
-fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
+fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64, medido: Option<&[(String, f64)]>) {
     use eframe::egui::{Align2, CornerRadius, FontId, Rect, Sense, Shape, Stroke, pos2, vec2};
-    let carga = cargas(l, intervalo);
+    // Com uma corrida em dia, cada bloco mostra a ocupação medida; sem ela, a carga
+    // estimada pela média dos tempos.
+    let estimada = cargas(l, intervalo);
+    let carga: Vec<f64> = l
+        .recursos
+        .iter()
+        .zip(&estimada)
+        .map(|(r, e)| {
+            medido
+                .and_then(|m| m.iter().find(|(n, _)| *n == r.nome))
+                .map_or(*e, |(_, o)| *o)
+        })
+        .collect();
+    let chave_carga = if medido.is_some() {
+        "sim-ocupacao"
+    } else {
+        "sim-carga"
+    };
     let gargalo = carga
         .iter()
         .enumerate()
@@ -339,7 +612,7 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
                 x += vao;
                 let caixa = Rect::from_min_size(pos2(x, y), vec2(w, h));
                 let rho = carga[i];
-                let cor = if rho >= 1.0 {
+                let cor = if rho >= 0.98 {
                     crate::visual::VERMELHO
                 } else if rho >= 0.85 {
                     crate::visual::AMARELO
@@ -409,7 +682,7 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
                 p.text(
                     pos2(caixa.left() + 12.0, caixa.bottom() - 13.0),
                     Align2::LEFT_CENTER,
-                    fx("sim-carga", &[("pct", sx(format!("{:.0}", 100.0 * rho)))]),
+                    fx(chave_carga, &[("pct", sx(format!("{:.0}", 100.0 * rho)))]),
                     FontId::proportional(11.5),
                     cor,
                 );
@@ -442,7 +715,15 @@ fn diagrama(ui: &mut Ui, l: &Linha, intervalo: f64) {
                 texto,
             );
         });
-    ui.label(egui::RichText::new(tx("sim-carga_ajuda")).weak().small());
+    ui.label(
+        egui::RichText::new(if medido.is_some() {
+            tx("sim-medido")
+        } else {
+            tx("sim-carga_ajuda")
+        })
+        .weak()
+        .small(),
+    );
 }
 
 /// O caminho absoluto (para abrir o modelo de outro app, em outra pasta de trabalho).

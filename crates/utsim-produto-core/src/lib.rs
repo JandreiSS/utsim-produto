@@ -10,6 +10,7 @@
 //! - [`qfd`]: a casa da qualidade (necessidades × características técnicas).
 //! - [`simulacao`]: o modelo do UTSim gerado a partir do produto, ou os tempos e as
 //!   características gravados num modelo que já existe.
+//! - [`corrida`]: o modelo rodado aqui mesmo, com o motor do simulador, e o resultado.
 //! - [`pasta`]: a pasta do projeto (`produto.json` e as revisões).
 //! - [`estudo`]: o estudo isolado de uma ferramenta, num arquivo só.
 //! - [`juntar`]: o estudo que entra num projeto, com ids e códigos novos.
@@ -23,6 +24,7 @@
 //! As datas vêm de quem chama (texto `AAAA-MM-DD`); o crate nunca lê o relógio.
 
 pub mod assinaturas;
+pub mod corrida;
 pub mod diario;
 pub mod estrutura;
 pub mod estudo;
@@ -85,6 +87,9 @@ pub struct Projeto {
     /// mexeu neles; `None`: os padrões.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub simulacao: Option<simulacao::Config>,
+    /// O resultado da última simulação feita no app (a média das replicações).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resultado: Option<corrida::Resultado>,
     /// O último modelo do UTSim gerado ou atualizado a partir deste projeto (caminho
     /// absoluto), para abrir os nós na Qualidade.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,6 +141,7 @@ impl Projeto {
             caracteristicas: Vec::new(),
             qfd: Qfd::default(),
             simulacao: None,
+            resultado: None,
             modelo: None,
             modelo_resumo: None,
             proximo_id: 1,

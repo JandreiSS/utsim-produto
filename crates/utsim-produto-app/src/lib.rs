@@ -9,6 +9,7 @@ pub mod exemplo;
 pub mod ferramentas;
 pub mod integracao;
 pub mod relatorio;
+pub mod relatorio_ferramenta;
 pub mod telas;
 pub mod texto;
 pub mod visual;

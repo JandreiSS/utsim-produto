@@ -17,6 +17,9 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Rastreabilidade** mostra a característica crítica de cada especificação com o último Cpk, e as verificações feitas para o requisito como um todo (antes não apareciam).
 - **Evidência do projeto no checklist do portão.** Um item pode ser ligado ao que o projeto confere (requisitos do cliente aprovados, especificados, verificados, estrutura, roteiros, características, Cpk, modelo em dia): a contagem aparece ao lado, com o atalho para a ferramenta, e o portão avisa de um item marcado que o projeto ainda não confirma. Os modelos padrão e APQP já vêm com os itens ligados. Marcar continua sendo de quem responde pelo portão, e ligar um item não mexe nas assinaturas.
 
+- **Simular agora.** A tela "Para a simulação" roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem gravar arquivo: mostra quantos saíram, a cadência, o tempo de atravessamento, o gargalo medido e, por recurso, ocupação, fila e espera (e, com variantes, o que saiu de cada uma). O desenho da linha passa a mostrar a ocupação medida, o resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele. Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
+- **Relatório de cada ferramenta** em HTML e PDF, pelo botão "Relatório" na barra de baixo: requisitos com a rastreabilidade, casa da qualidade (matriz, importância, telhado e avaliação), fases, estrutura com a explosão por produto e variante, roteiros com as características e a linha com o resultado da simulação. Sai na pasta `relatorios` ao lado do projeto ou do estudo, e um clique mostra o arquivo.
+
 ### Corrigido
 - Um produto sem variante deixava de entrar na simulação quando outro produto ganhava variantes: agora a linha tem cada variante e cada produto sem variante.
 - O código de um item novo podia repetir o de outro depois de uma exclusão: agora é o seguinte ao maior em uso.

@@ -81,6 +81,8 @@ pub struct App {
     branco: Option<Projeto>,
     /// A janela "Levar para um projeto" de um estudo está aberta.
     pub levar: bool,
+    /// O último relatório gravado, para mostrar no explorador com um clique.
+    pub ultimo_relatorio: Option<PathBuf>,
     /// O título posto na janela por último.
     titulo_janela: String,
     /// A chave "Salvamento automático": ligada, cada mudança vai para a pasta sozinha;
@@ -151,6 +153,7 @@ impl App {
             guarda: Guarda::default(),
             branco: None,
             levar: false,
+            ultimo_relatorio: None,
             titulo_janela: String::new(),
             automatico: false,
             por_gravar: false,
@@ -760,11 +763,13 @@ impl App {
     pub fn avisar(&mut self, m: impl Into<String>) {
         self.mensagem = m.into();
         self.erro = false;
+        self.ultimo_relatorio = None;
     }
 
     pub fn falhar(&mut self, m: impl std::fmt::Display) {
         self.mensagem = m.to_string();
         self.erro = true;
+        self.ultimo_relatorio = None;
     }
 
     fn lembrar(&mut self, p: &Path) {
@@ -1028,20 +1033,45 @@ impl App {
         let ms = agora_ms();
         let emitido = config::data_hora_utc(ms);
         let doc = crate::relatorio::portao(p, i, &self.selos, &self.config.autor, &hoje())?;
-        // AAAAMMDD-HHMMSS do momento, para o nome do arquivo.
-        let d: String = emitido.chars().filter(char::is_ascii_digit).collect();
-        let momento = format!(
-            "{}-{}{:02}",
-            &d[..8.min(d.len())],
-            &d[8.min(d.len())..],
-            (ms / 1000).rem_euclid(60)
-        );
+        let momento = momento_do_arquivo(ms, &emitido);
         match crate::relatorio::gravar(&pasta, i, &doc, &emitido, &momento) {
             Ok(h) => {
                 self.avisar(fx(
                     "rel-gravado",
                     &[("arquivo", sx(h.display().to_string()))],
                 ));
+                self.ultimo_relatorio = Some(h.clone());
+                Some(h)
+            }
+            Err(e) => {
+                self.falhar(e);
+                None
+            }
+        }
+    }
+
+    /// Grava o relatório (HTML e PDF) da ferramenta da tela aberta, na pasta `relatorios` ao
+    /// lado do projeto ou do estudo.
+    pub fn relatorio_da_tela(&mut self) -> Option<PathBuf> {
+        let f = crate::relatorio_ferramenta::da_tela(self.tela)?;
+        if !self.tem_lugar() {
+            self.falhar(tx("app-relatorio_salve"));
+            return None;
+        }
+        let (Some(pasta), Some(p)) = (self.pasta_de_saida(), self.projeto.as_ref()) else {
+            return None;
+        };
+        let ms = agora_ms();
+        let emitido = config::data_hora_utc(ms);
+        let doc = crate::relatorio_ferramenta::documento(p, f, &self.config.autor, &hoje());
+        let momento = momento_do_arquivo(ms, &emitido);
+        match crate::relatorio_ferramenta::gravar(&pasta, f, &doc, &emitido, &momento) {
+            Ok(h) => {
+                self.avisar(fx(
+                    "rel-gravado",
+                    &[("arquivo", sx(h.display().to_string()))],
+                ));
+                self.ultimo_relatorio = Some(h.clone());
                 Some(h)
             }
             Err(e) => {
@@ -1299,6 +1329,7 @@ impl App {
 
     fn barra_estado(&mut self, ui: &mut egui::Ui) {
         let (mut desfazer, mut refazer) = (false, false);
+        let mut relatorio = false;
         ui.horizontal(|ui| {
             if self.projeto.is_some() {
                 desfazer = ui
@@ -1316,6 +1347,14 @@ impl App {
                     .on_hover_text(tx("app-refazer_ajuda"))
                     .clicked();
                 ui.separator();
+                // O relatório da ferramenta da tela aberta.
+                if crate::relatorio_ferramenta::da_tela(self.tela).is_some() {
+                    relatorio = ui
+                        .add(egui::Button::new(tx("app-relatorio")).small())
+                        .on_hover_text(tx("app-relatorio_ajuda"))
+                        .clicked();
+                    ui.separator();
+                }
             }
             if let (Some(p), Some(proj)) =
                 (self.pasta.as_ref().or(self.arquivo.as_ref()), &self.projeto)
@@ -1341,12 +1380,22 @@ impl App {
                 } else {
                     ui.label(&self.mensagem);
                 }
+                // Um relatório recém-gravado: um clique mostra o arquivo.
+                if let Some(h) = &self.ultimo_relatorio
+                    && ui
+                        .add(egui::Button::new(tx("ab-mostrar_no_explorador")).small())
+                        .clicked()
+                {
+                    let _ = arquivos::mostrar_no_explorador(h);
+                }
             }
         });
         if desfazer {
             self.desfazer();
         } else if refazer {
             self.refazer();
+        } else if relatorio {
+            self.relatorio_da_tela();
         }
     }
 
@@ -1779,6 +1828,17 @@ impl App {
             self.guarda.cancelar();
         }
     }
+}
+
+/// `AAAAMMDD-HHMMSS` do momento, para o nome do arquivo de um relatório.
+fn momento_do_arquivo(ms: i64, emitido: &str) -> String {
+    let d: String = emitido.chars().filter(char::is_ascii_digit).collect();
+    format!(
+        "{}-{}{:02}",
+        &d[..8.min(d.len())],
+        &d[8.min(d.len())..],
+        (ms / 1000).rem_euclid(60)
+    )
 }
 
 /// Copia uma pasta inteira (assinaturas, relatórios, revisões) no "Salvar como". O que não

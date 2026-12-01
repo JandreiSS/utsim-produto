@@ -169,6 +169,57 @@ fn capturas() {
         let img = cap.imagem(3, |ui| app.draw(ui));
         conferir(&img, nome);
     }
+    // A linha simulada aqui mesmo: o resultado na tela e os relatórios gravados.
+    app.novo_estudo(F::Simulacao, true);
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let cfg = p.simulacao.clone().unwrap_or_default();
+        p.resultado = Some(p.simular(&cfg).unwrap());
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_simulacao_resultado");
+    assert!(app.salvar_estudo_em(
+        &utsim_produto_core::estudo::arquivo_em(dir.path(), "Linha"),
+        "Bicicleta urbana"
+    ));
+    let h = app.relatorio_da_tela().expect("o relatório da simulação");
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_relatorio_gravado");
+    if let Some(d) = std::env::var_os("UTSIM_CAPTURAS") {
+        let d = std::path::PathBuf::from(d);
+        std::fs::copy(&h, d.join("produto_relatorio_simulacao.html")).unwrap();
+        std::fs::copy(
+            h.with_extension("pdf"),
+            d.join("produto_relatorio_simulacao.pdf"),
+        )
+        .unwrap();
+        // E o da casa da qualidade, para conferir a matriz no papel.
+        app.novo_estudo(F::Qfd, true);
+        assert!(app.salvar_estudo_em(
+            &utsim_produto_core::estudo::arquivo_em(dir.path(), "Casa"),
+            "Bicicleta urbana"
+        ));
+        let h = app.relatorio_da_tela().expect("o relatório da casa");
+        std::fs::copy(&h, d.join("produto_relatorio_casa.html")).unwrap();
+        std::fs::copy(
+            h.with_extension("pdf"),
+            d.join("produto_relatorio_casa.pdf"),
+        )
+        .unwrap();
+    }
+    // Uma linha que não dá conta da chegada.
+    app.novo_estudo(F::Simulacao, true);
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let cfg = utsim_produto_core::simulacao::Config {
+            intervalo: 5.0,
+            ..Default::default()
+        };
+        p.simulacao = Some(cfg.clone());
+        p.resultado = Some(p.simular(&cfg).unwrap());
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_simulacao_saturada");
     app.novo_estudo(F::Roteiros, false);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_roteiros_em_branco");
