@@ -945,3 +945,7 @@ rel-quantidade = Quantidade
 rel-limites = Limites
 rel-carga = Carga estimada
 rel-sem_corrida = Nenhuma simulação feita ainda: a tela da simulação tem o botão Simular agora.
+
+## o próximo passo na barra de baixo
+app-proximo = Próximo: { $tela }
+app-proximo_ajuda = O passo seguinte no caminho de quem monta o projeto. A barra lateral leva a qualquer tela.

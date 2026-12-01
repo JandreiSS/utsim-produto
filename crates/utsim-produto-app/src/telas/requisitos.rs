@@ -982,11 +982,18 @@ pub fn rastreabilidade(ui: &mut Ui, p: &mut Projeto, estado: &mut Estado) {
                         ui.label("");
                     }
                     primeira = false;
+                    // Os números saem com a vírgula ou o ponto da língua.
+                    let num = |x: f64| utsim_idiomas::marca_decimal(&x.to_string());
                     let limites = match (e.lie, e.lse) {
-                        (Some(a), Some(b)) => format!(" [{a} – {b}] {}", e.unidade),
-                        (Some(a), None) => format!(" ≥ {a} {}", e.unidade),
-                        (None, Some(b)) => format!(" ≤ {b} {}", e.unidade),
-                        (None, None) => String::new(),
+                        (Some(a), Some(b)) => {
+                            format!(" [{} – {}] {}", num(a), num(b), e.unidade)
+                        }
+                        (Some(a), None) => format!(" ≥ {} {}", num(a), e.unidade),
+                        (None, Some(b)) => format!(" ≤ {} {}", num(b), e.unidade),
+                        (None, None) => match e.alvo {
+                            Some(a) => format!(" = {} {}", num(a), e.unidade),
+                            None => String::new(),
+                        },
                     };
                     ui.label(format!("{}{limites}", e.descricao));
                     if com_caracteristica {

@@ -20,11 +20,20 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Simular agora.** A tela "Para a simulação" roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem gravar arquivo: mostra quantos saíram, a cadência, o tempo de atravessamento, o gargalo medido e, por recurso, ocupação, fila e espera (e, com variantes, o que saiu de cada uma). O desenho da linha passa a mostrar a ocupação medida, o resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele. Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
 - **Relatório de cada ferramenta** em HTML e PDF, pelo botão "Relatório" na barra de baixo: requisitos com a rastreabilidade, casa da qualidade (matriz, importância, telhado e avaliação), fases, estrutura com a explosão por produto e variante, roteiros com as características e a linha com o resultado da simulação. Sai na pasta `relatorios` ao lado do projeto ou do estudo, e um clique mostra o arquivo.
 
+- **Próximo passo.** Na barra de baixo, à direita, o botão "Próximo: … →" leva à tela seguinte do caminho (a ordem da Visão geral); no fim de um estudo, ele abre "Levar para um projeto".
+
 ### Corrigido
 - Um produto sem variante deixava de entrar na simulação quando outro produto ganhava variantes: agora a linha tem cada variante e cada produto sem variante.
 - O código de um item novo podia repetir o de outro depois de uma exclusão: agora é o seguinte ao maior em uso.
 
+- Dois relatórios do mesmo portão no mesmo segundo davam erro de arquivo que já existe: o segundo ganha um número no nome.
+- A rastreabilidade escreve os limites com a vírgula decimal da língua e mostra o alvo de uma especificação sem limites.
+- Um aviso comprido na barra de baixo empurrava os botões para fora: agora ele encolhe com reticências e aparece inteiro ao passar o ponteiro.
+
 ### Alterado
+- Em "Para a simulação", a corrida fica numa linha só e o Simular agora e o resultado vêm logo abaixo do desenho da linha; a tabela dos tempos e o gerar/atualizar modelo descem.
+- No checklist do portão, o seletor "Evidência" fica na cor do app quando o item está ligado.
+- Manual e README atualizados com as ferramentas sozinhas, a conversa entre elas, a simulação e os relatórios.
 - O relatório do portão de um estudo de fases sai na pasta `relatorios` ao lado do arquivo do estudo. O botão Assinar só aparece num projeto salvo em pasta (é onde a assinatura fica).
 
 ### Corrigido

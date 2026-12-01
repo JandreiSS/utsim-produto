@@ -35,6 +35,17 @@ pub enum Tela {
     Diario,
 }
 
+/// O passo seguinte no caminho do documento aberto (o botão à direita da barra de baixo).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Proximo {
+    /// A próxima tela.
+    Tela(Tela),
+    /// O estudo chegou ao fim das telas dele: levar para um projeto.
+    Levar,
+    /// Nada a sugerir (o Início, a última fase do caminho).
+    Nada,
+}
+
 /// A janela "Salvar": o nome do produto e onde criar a pasta do projeto.
 #[derive(Clone, Debug, Default)]
 pub struct NovoProjeto {
@@ -1327,75 +1338,151 @@ impl App {
         self.ler_outros(Some(ui.ctx()));
     }
 
+    /// O passo seguinte no caminho de quem monta o documento aberto: a próxima tela, levar o
+    /// estudo para um projeto (no fim de um estudo), ou nada.
+    pub fn proximo_passo(&self) -> Proximo {
+        if self.projeto.is_none() || self.tela == Tela::Inicio {
+            return Proximo::Nada;
+        }
+        match self.foco() {
+            Some(f) => ferramentas::proxima(f, self.tela).map_or(Proximo::Levar, Proximo::Tela),
+            // Num projeto, a ordem dos passos da visão geral.
+            None => match self.tela {
+                Tela::Visao => Proximo::Tela(Tela::Requisitos),
+                Tela::Requisitos | Tela::Rastreabilidade | Tela::Mudancas => {
+                    Proximo::Tela(Tela::Qfd)
+                }
+                Tela::Qfd => Proximo::Tela(Tela::Estrutura),
+                Tela::Estrutura | Tela::Variantes => Proximo::Tela(Tela::Roteiros),
+                Tela::Roteiros => Proximo::Tela(Tela::Caracteristicas),
+                Tela::Caracteristicas => Proximo::Tela(Tela::Simulacao),
+                Tela::Simulacao => Proximo::Tela(Tela::Fases),
+                Tela::Fases | Tela::Diario | Tela::Inicio => Proximo::Nada,
+            },
+        }
+    }
+
     fn barra_estado(&mut self, ui: &mut egui::Ui) {
+        use egui::{Align, Layout};
         let (mut desfazer, mut refazer) = (false, false);
         let mut relatorio = false;
-        ui.horizontal(|ui| {
-            if self.projeto.is_some() {
-                desfazer = ui
-                    .add_enabled(
-                        !self.desfazer.is_empty(),
-                        egui::Button::new(tx("app-desfazer")).small(),
-                    )
-                    .on_hover_text(tx("app-desfazer_ajuda"))
-                    .clicked();
-                refazer = ui
-                    .add_enabled(
-                        !self.refazer.is_empty(),
-                        egui::Button::new(tx("app-refazer")).small(),
-                    )
-                    .on_hover_text(tx("app-refazer_ajuda"))
-                    .clicked();
-                ui.separator();
-                // O relatório da ferramenta da tela aberta.
-                if crate::relatorio_ferramenta::da_tela(self.tela).is_some() {
-                    relatorio = ui
-                        .add(egui::Button::new(tx("app-relatorio")).small())
-                        .on_hover_text(tx("app-relatorio_ajuda"))
-                        .clicked();
-                    ui.separator();
+        let mut seguir = false;
+        let proximo = self.proximo_passo();
+        let altura = ui.spacing().interact_size.y;
+        // À direita, o próximo passo; o resto da barra fica à esquerda, no espaço que sobra.
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), altura),
+            Layout::right_to_left(Align::Center),
+            |ui| {
+                match proximo {
+                    Proximo::Tela(t) => {
+                        let texto = format!(
+                            "{} →",
+                            fx(
+                                "app-proximo",
+                                &[("tela", sx(ferramentas::nome_tela(t).to_string()))]
+                            )
+                        );
+                        seguir = ui
+                            .add(egui::Button::new(texto).small())
+                            .on_hover_text(tx("app-proximo_ajuda"))
+                            .clicked();
+                    }
+                    Proximo::Levar => {
+                        seguir = ui
+                            .add(egui::Button::new(format!("{} →", tx("lev-titulo"))).small())
+                            .on_hover_text(tx("lev-botao_ajuda"))
+                            .clicked();
+                    }
+                    Proximo::Nada => {}
                 }
-            }
-            if let (Some(p), Some(proj)) =
-                (self.pasta.as_ref().or(self.arquivo.as_ref()), &self.projeto)
-            {
-                // "Salvo" ou "Não salvo" fica na barra do documento, em cima, como na família.
-                let nome = p.file_name().map_or_else(
-                    || p.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), altura),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        if self.projeto.is_some() {
+                            desfazer = ui
+                                .add_enabled(
+                                    !self.desfazer.is_empty(),
+                                    egui::Button::new(tx("app-desfazer")).small(),
+                                )
+                                .on_hover_text(tx("app-desfazer_ajuda"))
+                                .clicked();
+                            refazer = ui
+                                .add_enabled(
+                                    !self.refazer.is_empty(),
+                                    egui::Button::new(tx("app-refazer")).small(),
+                                )
+                                .on_hover_text(tx("app-refazer_ajuda"))
+                                .clicked();
+                            ui.separator();
+                            // O relatório da ferramenta da tela aberta.
+                            if crate::relatorio_ferramenta::da_tela(self.tela).is_some() {
+                                relatorio = ui
+                                    .add(egui::Button::new(tx("app-relatorio")).small())
+                                    .on_hover_text(tx("app-relatorio_ajuda"))
+                                    .clicked();
+                                ui.separator();
+                            }
+                        }
+                        if let (Some(p), Some(proj)) =
+                            (self.pasta.as_ref().or(self.arquivo.as_ref()), &self.projeto)
+                        {
+                            // "Salvo" ou "Não salvo" fica na barra do documento, em cima, como
+                            // na família.
+                            let nome = p.file_name().map_or_else(
+                                || p.display().to_string(),
+                                |n| n.to_string_lossy().into_owned(),
+                            );
+                            ui.label(RichText::new(nome).weak())
+                                .on_hover_text(p.display().to_string());
+                            if proj.revisao > 0 {
+                                ui.label(
+                                    RichText::new(fx(
+                                        "app-revisao_n",
+                                        &[("n", (proj.revisao as i64).into())],
+                                    ))
+                                    .weak(),
+                                );
+                            }
+                        }
+                        if !self.mensagem.is_empty() {
+                            ui.separator();
+                            // Um relatório recém-gravado: um clique mostra o arquivo (antes
+                            // do aviso, que pode ser comprido).
+                            if let Some(h) = &self.ultimo_relatorio
+                                && ui
+                                    .add(egui::Button::new(tx("ab-mostrar_no_explorador")).small())
+                                    .clicked()
+                            {
+                                let _ = arquivos::mostrar_no_explorador(h);
+                            }
+                            // O aviso encolhe com reticências se não couber; inteiro, ao
+                            // passar o ponteiro.
+                            let texto = if self.erro {
+                                RichText::new(&self.mensagem).color(ui.visuals().error_fg_color)
+                            } else {
+                                RichText::new(&self.mensagem)
+                            };
+                            ui.add(egui::Label::new(texto).truncate())
+                                .on_hover_text(&self.mensagem);
+                        }
+                    },
                 );
-                ui.label(RichText::new(nome).weak())
-                    .on_hover_text(p.display().to_string());
-                if proj.revisao > 0 {
-                    ui.label(
-                        RichText::new(fx("app-revisao_n", &[("n", (proj.revisao as i64).into())]))
-                            .weak(),
-                    );
-                }
-            }
-            if !self.mensagem.is_empty() {
-                ui.separator();
-                if self.erro {
-                    ui.colored_label(ui.visuals().error_fg_color, &self.mensagem);
-                } else {
-                    ui.label(&self.mensagem);
-                }
-                // Um relatório recém-gravado: um clique mostra o arquivo.
-                if let Some(h) = &self.ultimo_relatorio
-                    && ui
-                        .add(egui::Button::new(tx("ab-mostrar_no_explorador")).small())
-                        .clicked()
-                {
-                    let _ = arquivos::mostrar_no_explorador(h);
-                }
-            }
-        });
+            },
+        );
         if desfazer {
             self.desfazer();
         } else if refazer {
             self.refazer();
         } else if relatorio {
             self.relatorio_da_tela();
+        } else if seguir {
+            match proximo {
+                Proximo::Tela(t) => self.ir(t),
+                Proximo::Levar => self.levar = true,
+                Proximo::Nada => {}
+            }
         }
     }
 

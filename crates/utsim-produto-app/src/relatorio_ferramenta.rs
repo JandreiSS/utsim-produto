@@ -945,18 +945,10 @@ pub fn gravar(
     momento: &str,
 ) -> Result<PathBuf, utsim_pasta::Error> {
     let t = crate::relatorio::modelo();
-    let dir = pasta.join(crate::relatorio::RELATORIOS);
-    let nome = format!("{}-{momento}", prefixo(f));
-    let livre = (1..100)
-        .map(|k| {
-            if k == 1 {
-                dir.join(&nome)
-            } else {
-                dir.join(format!("{nome}-{k}"))
-            }
-        })
-        .find(|b| !b.with_extension("html").exists() && !b.with_extension("pdf").exists())
-        .unwrap_or_else(|| dir.join(&nome));
+    let livre = crate::relatorio::nome_livre(
+        &pasta.join(crate::relatorio::RELATORIOS),
+        &format!("{}-{momento}", prefixo(f)),
+    );
     let h = livre.with_extension("html");
     utsim_pasta::write_new(&h, html::render(doc, &t, emitido).as_bytes())?;
     utsim_pasta::write_new(&livre.with_extension("pdf"), &pdf::render(doc, &t, emitido))?;

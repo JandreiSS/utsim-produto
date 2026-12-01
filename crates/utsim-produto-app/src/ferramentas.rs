@@ -57,6 +57,39 @@ pub fn telas(f: Ferramenta) -> &'static [Tela] {
     }
 }
 
+/// A tela seguinte no caminho de quem trabalha num estudo da ferramenta (`None`: chegou ao
+/// fim, e o passo seguinte é levar o estudo para um projeto).
+pub fn proxima(f: Ferramenta, t: Tela) -> Option<Tela> {
+    match (f, t) {
+        (Ferramenta::Requisitos, Tela::Requisitos) => Some(Tela::Rastreabilidade),
+        (Ferramenta::Estrutura, Tela::Estrutura) => Some(Tela::Variantes),
+        (Ferramenta::Roteiros, Tela::Estrutura) => Some(Tela::Roteiros),
+        (Ferramenta::Roteiros, Tela::Roteiros) => Some(Tela::Caracteristicas),
+        (Ferramenta::Simulacao, Tela::Estrutura | Tela::Variantes) => Some(Tela::Roteiros),
+        (Ferramenta::Simulacao, Tela::Roteiros | Tela::Caracteristicas) => Some(Tela::Simulacao),
+        _ => None,
+    }
+}
+
+/// O nome de uma tela, como na barra lateral.
+pub fn nome_tela(t: Tela) -> &'static str {
+    tx(match t {
+        Tela::Inicio => "app-inicio",
+        Tela::Visao => "app-visao",
+        Tela::Requisitos => "app-requisitos",
+        Tela::Rastreabilidade => "app-rastreabilidade",
+        Tela::Mudancas => "app-mudancas",
+        Tela::Qfd => "app-qfd",
+        Tela::Fases => "app-fases",
+        Tela::Estrutura => "app-estrutura",
+        Tela::Variantes => "app-variantes",
+        Tela::Roteiros => "app-roteiros",
+        Tela::Caracteristicas => "app-caracteristicas",
+        Tela::Simulacao => "app-simulacao",
+        Tela::Diario => "app-diario",
+    })
+}
+
 /// Se a tela existe no documento: num projeto, todas; num estudo, as da ferramenta dele.
 pub fn tem_tela(f: Option<Ferramenta>, t: Tela) -> bool {
     match f {

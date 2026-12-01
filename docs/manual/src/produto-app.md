@@ -2,16 +2,49 @@
 
 O UTSim Produto (desenvolvimento de produto) é um aplicativo da família UTSim com janela própria. Ele
 organiza os requisitos do produto, as fases do desenvolvimento com os portões, a estrutura do
-produto com as variantes e os roteiros, e gera a partir disso um modelo que o UTSim simula.
-Funciona sem internet e sem servidor. Esta é a primeira versão (MVP).
+produto com as variantes e os roteiros, simula a linha que os roteiros pedem e gera o modelo
+que o UTSim abre. Funciona sem internet e sem servidor.
 
 Pela linha de comando, `utsim-produto` abre a janela e `utsim-produto --utsim-abrir=<pasta>`
 abre direto um projeto.
 
+## O Início e as ferramentas
+
+O app abre no **Início**. No alto ficam as seis ferramentas, cada uma num cartão que diz o que
+ela faz:
+
+| Ferramenta | Telas |
+|---|---|
+| Requisitos | Requisitos, Rastreabilidade, Pedidos de mudança |
+| Casa da qualidade | Casa da qualidade |
+| Fases e portões | Fases e portões |
+| Estrutura do produto | Estrutura, Variantes |
+| Roteiros e características | Roteiros, Características, Estrutura |
+| Linha para a simulação | Para a simulação, Estrutura, Variantes, Roteiros, Características |
+
+Cada ferramenta funciona de dois jeitos:
+
+- **Sozinha, num estudo.** No cartão, **Em branco** abre um estudo vazio só daquela
+  ferramenta e **Exemplo** abre o mesmo estudo já preenchido com a parte da bicicleta que é
+  dela. A barra lateral mostra só as telas da ferramenta. O Salvar grava **um arquivo só**
+  (`<nome>.estudo.json`), sem pasta, diário nem revisões; "Abrir estudo" e os recentes
+  reabrem o arquivo.
+- **Dentro de um projeto.** O projeto junta todas as ferramentas numa pasta, e o que nasce
+  numa aparece nas outras (veja "As ferramentas conversam", abaixo).
+
+Um estudo vai para um projeto quando você quiser: **Levar para um projeto…**, no pé da barra
+lateral, oferece **Virar um projeto** (o estudo ganha as outras ferramentas e o Salvar passa a
+pedir a pasta) e **Juntar a um projeto que existe** (o que está no estudo entra no projeto,
+sem tirar nada do que já está lá). De dentro de um projeto, **Trazer um estudo…** fica na
+Visão geral. Nos dois casos o arquivo do estudo continua onde estava.
+
+Na barra de baixo, à direita, o botão **Próximo: … →** leva ao passo seguinte do caminho; no
+fim de um estudo, ele vira "Levar para um projeto". A barra lateral leva a qualquer tela.
+
 ## O projeto
 
-O app abre num projeto em branco, na **Visão geral**. Dá para montar à vontade e salvar
-depois: nada pede pasta nem nome antes.
+"Novo projeto", no Início, começa um projeto em branco, na **Visão geral**. Dá para montar à
+vontade e salvar depois: nada pede pasta nem nome antes.
 
 - **Salvar** (Ctrl+S), na barra de cima, pergunta na primeira vez o nome do produto e onde
   criar a pasta do projeto. Enquanto o projeto não foi salvo, a barra mostra "Não salvo".
@@ -58,8 +91,9 @@ Todos têm título, prioridade, descrição, **Como saber que foi atendido** e *
 (rascunho, proposto, aprovado, implementado, verificado, rejeitado). Um requisito técnico novo
 entra abaixo do que estiver escolhido; os outros entram no topo.
 
-- **Especificações** dizem o requisito em número: alvo, LIE, LSE, unidade e, se quiser, a
-  característica do produto ligada.
+- **Especificações** dizem o requisito em número: alvo, LIE, LSE, unidade e a característica
+  crítica ligada. Num projeto, o botão **Criar** faz a característica da especificação, com
+  os mesmos limites; se depois os dois lados ficarem diferentes, aparece **Igualar**.
 - **Verificações** dizem como cada especificação se prova (teste, inspeção, análise,
   demonstração) e o resultado.
 - **Mais detalhes** guarda o que se usa menos: a posição na hierarquia ("Abaixo de"), a
@@ -75,8 +109,9 @@ de cada requisito marcado e volta cada um para "proposto", para ser revisto. Um 
 ou rejeitado pode ser excluído (o primeiro clique pede confirmação); um aprovado fica, porque
 está no histórico dos requisitos que mudou.
 
-A tela **Rastreabilidade** mostra cada requisito com as especificações e as verificações, e
-em amarelo o que falta especificar ou verificar.
+A tela **Rastreabilidade** mostra cada requisito com as especificações, a característica
+crítica de cada uma com o último Cpk e as verificações, e em amarelo o que falta especificar
+ou verificar.
 
 Na lista, a faixa colorida diz o tipo e a pílula, o estado. Embaixo, à direita, ficam o
 número de especificações e quantas verificações passaram. **Arraste** um requisito para
@@ -106,8 +141,17 @@ Clicar numa necessidade ou numa característica abre embaixo o quadro para edita
 unidade, o alvo e a dificuldade. **Arraste** o nome de uma necessidade para cima ou para baixo,
 ou o de uma característica técnica para os lados, para mudar a ordem: a linha colorida mostra onde
 ela entra, e a relação, o telhado e as notas vão junto. Uma necessidade sem relação média ou forte ganha um "!"
-amarelo; uma característica sem nenhuma relação fica em amarelo. "Trazer requisitos do
-cliente" cria uma linha por requisito do cliente, e "Ver um exemplo" monta uma casa pronta.
+amarelo; uma característica sem nenhuma relação fica em amarelo. "Ver um exemplo" monta uma
+casa pronta.
+
+Num projeto, a casa e os requisitos são a mesma informação:
+
+- **Trazer requisitos do cliente** cria uma linha por requisito do cliente.
+- **Levar para os requisitos** faz o caminho de volta: cada necessidade nova vira um requisito
+  do cliente, e cada característica técnica vira um requisito técnico, abaixo do requisito da
+  necessidade que mais pesa nela e com o alvo como especificação ("≤ 12" vira LSE 12).
+- Depois de ligados, o título do requisito é o texto da linha ou da coluna: mudar num lado
+  muda no outro. Um requisito aprovado só muda por pedido de mudança.
 
 ## Fases e portões
 
@@ -124,7 +168,13 @@ O detalhe da fase segue o caminho de quem conduz o portão, em quatro passos:
 
 1. **O que entregar**: os documentos, protótipos ou relatórios da fase. Marque cada um quando
    estiver pronto.
-2. **O que conferir**: o checklist, as perguntas que precisam de "sim" antes de seguir.
+2. **O que conferir**: o checklist, as perguntas que precisam de "sim" antes de seguir. Num
+   projeto, cada item pode ser ligado em **Evidência** ao que o projeto confere (requisitos do
+   cliente aprovados, com especificação, verificados, produtos com lista de materiais, itens
+   com roteiro, características completas, Cpk de 1,33 ou mais, modelo em dia). A contagem
+   aparece ao lado, com o atalho para a ferramenta, e o portão avisa de um item marcado que o
+   projeto ainda não confirma. Os modelos padrão e APQP já vêm com os itens ligados. Marcar o
+   item continua sendo de quem responde pelo portão.
 3. **Quem aprova**: as pessoas ou áreas que precisam concordar. Quem aprova marca "aprovou" e
    pode assinar.
 4. **Decidir no portão**: à direita, o app lista o que falta e mostra as quatro saídas. Cada
@@ -178,7 +228,24 @@ histórico com o Cp, o Cpk, o Pp e o Ppk.
 
 A tela desenha a linha que os roteiros pedem, da chegada à saída, com a carga estimada de
 cada recurso (tempo médio pesado pela demanda, sobre a capacidade e o intervalo entre
-chegadas) e o gargalo em destaque. Abaixo, a tabela com o tempo médio de cada variante. Os recursos seguem a ordem das operações, do componente mais fundo ao produto.
+chegadas) e o gargalo em destaque. Os recursos seguem a ordem das operações, do componente
+mais fundo ao produto. Cada variante é um fluxo, e um produto sem variante também.
+
+**Simular agora** roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem
+gravar arquivo. O resultado é a média das replicações:
+
+- quantos saíram por corrida (e quantos chegaram), uma saída a cada quanto tempo, o tempo de
+  atravessamento e o gargalo medido;
+- por recurso, a ocupação, a fila média e a máxima, a espera média e quantos foram atendidos;
+- com mais de uma variante, o que saiu de cada uma.
+
+Com uma simulação em dia, o desenho da linha mostra a ocupação medida no lugar da carga
+estimada. A estimativa olha só a média dos tempos; a simulação conta também o setup, a
+variação e a espera por causa do recurso de antes, então o gargalo medido pode ser outro. O
+resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele.
+Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
+
+Abaixo do resultado fica a tabela com o tempo médio de cada variante em cada recurso.
 
 - **Gerar modelo** grava um `.ron` novo: uma chegada com a mistura das variantes, uma fila e
   um processador por recurso, os tempos de cada variante, os setups e as características nos
@@ -196,6 +263,38 @@ ao lado dele.
 Nesta versão a linha é em série. Uma variante que não passa por um recurso tem tempo zero
 nele, e uma variante que passa duas vezes pelo mesmo recurso conta só a primeira operação (o
 app avisa).
+
+## Relatórios
+
+O botão **Relatório**, na barra de baixo, grava o relatório da ferramenta da tela aberta em
+HTML (abre no navegador) e em PDF, na pasta `relatorios` ao lado do projeto ou do estudo:
+
+- **Requisitos**: a lista em árvore, a rastreabilidade (especificação, característica com o
+  Cpk e verificações) e os pedidos de mudança.
+- **Casa da qualidade**: a matriz, a importância e a ordem de cada característica técnica, o
+  telhado, os conflitos e a avaliação competitiva.
+- **Fases e portões**: as fases com a situação e o andamento, o que cada uma entrega e
+  confere, e a linha do tempo das decisões. (O relatório de um portão, com as assinaturas,
+  tem o botão próprio na tela das fases.)
+- **Estrutura do produto**: os itens, a explosão de cada produto e de cada variante, e as
+  variantes.
+- **Roteiros e características**: as operações de cada item e as características críticas.
+- **Linha para a simulação**: a linha, a corrida e o resultado da última simulação.
+
+Cada clique grava um arquivo novo, com a data e a hora no nome, e a barra oferece "Mostrar no
+explorador". É preciso ter salvo antes.
+
+## As ferramentas conversam
+
+Dentro de um projeto, o que nasce numa ferramenta aparece nas outras:
+
+- a **casa da qualidade** traz os requisitos do cliente e leva de volta as necessidades e as
+  características técnicas, como requisitos;
+- a **especificação** de um requisito cria a **característica crítica**, que vai para o nó da
+  operação no modelo e recebe o Cpk do UTSim Qualidade; a rastreabilidade mostra a corrente
+  inteira, do requisito ao Cpk;
+- os **roteiros** viram a linha da simulação, com as variantes da estrutura;
+- o **checklist dos portões** mostra a evidência que o projeto dá a cada item.
 
 ## Com os outros apps
 
@@ -257,6 +356,7 @@ digital com valor legal.
 - **Delete** pede para excluir o requisito ou o item escolhido na lista (o botão vermelho
   Excluir fica no topo do editor, e o botão direito na lista também oferece Excluir). Esc
   cancela; depois de excluir, o Ctrl+Z traz de volta.
-- Nas telas vazias, "Carregar o exemplo da bicicleta" preenche o projeto com requisitos,
-  estrutura com duas variantes, roteiros, características e a casa da qualidade, para conhecer
-  o app sem digitar nada.
+- Toda tela vazia diz o primeiro passo e tem o botão para ele. "Ver um exemplo" (ou
+  "Carregar o exemplo da bicicleta", na Visão geral) preenche com requisitos, estrutura com
+  duas variantes, roteiros, características e a casa da qualidade, para conhecer o app sem
+  digitar nada; num estudo, vem só a parte da ferramenta.

@@ -1,6 +1,10 @@
 # UTSim Produto
 
-Este repositório tem o app de desenvolvimento de produto (fases, QFD, variantes e operações). Ele faz parte da família UTSim: cada app tem o seu repositório,
+Este repositório tem o app de desenvolvimento de produto: requisitos com rastreabilidade,
+casa da qualidade, fases e portões, estrutura com variantes, roteiros com características
+críticas e a linha simulada. Cada ferramenta abre sozinha, num estudo de um arquivo só, ou
+dentro de um projeto, onde elas conversam entre si. O manual está em
+`docs/manual/src/produto-app.md`. O app faz parte da família UTSim: cada app tem o seu repositório,
 e as bibliotecas que os apps compartilham ficam em
 [utsim-familia](https://github.com/JandreiSS/utsim-familia).
 
@@ -26,7 +30,7 @@ bash scripts/verificar.sh      # formatação, lints, testes e build; termina co
 ```
 
 Na primeira compilação, o Cargo baixa a família do GitHub, na tag fixada no `Cargo.toml`
-(hoje `v0.1.0`). Todos os crates da família usam a mesma tag.
+(hoje `v0.2.2`). Todos os crates da família usam a mesma tag.
 
 ## Mudar o núcleo junto com o app
 

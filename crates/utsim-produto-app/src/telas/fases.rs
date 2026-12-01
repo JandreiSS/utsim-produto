@@ -342,9 +342,12 @@ impl Estado {
                             // A evidência do projeto para este item (só num projeto).
                             if !evidencias.is_empty() {
                                 egui::ComboBox::from_id_salt(("regra", k))
-                                    .selected_text(
-                                        RichText::new(tx("fas-evidencia")).small().weak(),
-                                    )
+                                    // Ligado, o seletor fica na cor do app; solto, apagado.
+                                    .selected_text(if c.regra.is_some() {
+                                        RichText::new(tx("fas-evidencia")).small().color(COR_APP)
+                                    } else {
+                                        RichText::new(tx("fas-evidencia")).small().weak()
+                                    })
                                     .width(96.0)
                                     .show_ui(ui, |ui| {
                                         ui.selectable_value(

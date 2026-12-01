@@ -945,3 +945,7 @@ rel-quantidade = Quantity
 rel-limites = Limits
 rel-carga = Estimated load
 rel-sem_corrida = No simulation run yet: the simulation screen has the Simulate now button.
+
+## the next step on the bottom bar
+app-proximo = Next: { $tela }
+app-proximo_ajuda = The next step on the path of whoever builds the project. The sidebar takes you to any screen.

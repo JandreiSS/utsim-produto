@@ -225,6 +225,21 @@ pub fn modelo() -> Template {
     }
 }
 
+/// O caminho (sem extensão) de um relatório novo em `dir`: `nome`, ou `nome-2`, `nome-3`…
+/// quando já há um com esse nome (dois relatórios no mesmo segundo).
+pub fn nome_livre(dir: &Path, nome: &str) -> PathBuf {
+    (1..100)
+        .map(|k| {
+            if k == 1 {
+                dir.join(nome)
+            } else {
+                dir.join(format!("{nome}-{k}"))
+            }
+        })
+        .find(|b| !b.with_extension("html").exists() && !b.with_extension("pdf").exists())
+        .unwrap_or_else(|| dir.join(nome))
+}
+
 /// Grava o HTML e o PDF do documento em `<pasta>/relatorios/portao-<fase>-<momento>`.
 /// Arquivos novos (ninguém escreve por cima do de outra pessoa). Devolve o caminho do HTML.
 pub fn gravar(
@@ -235,9 +250,10 @@ pub fn gravar(
     momento: &str,
 ) -> Result<PathBuf, utsim_pasta::Error> {
     let t = modelo();
-    let base = pasta
-        .join(RELATORIOS)
-        .join(format!("portao-{:02}-{momento}", fase + 1));
+    let base = nome_livre(
+        &pasta.join(RELATORIOS),
+        &format!("portao-{:02}-{momento}", fase + 1),
+    );
     let h = base.with_extension("html");
     utsim_pasta::write_new(&h, html::render(doc, &t, emitido).as_bytes())?;
     utsim_pasta::write_new(&base.with_extension("pdf"), &pdf::render(doc, &t, emitido))?;

@@ -65,7 +65,7 @@ impl Estado {
         // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
         let antes = p.simulacao.clone().unwrap_or_default();
         let mut cfg = antes.clone();
-        match p.linha() {
+        let l = match p.linha() {
             Err(e) => {
                 // Ainda não há linha: diz o que falta e leva até lá.
                 // O exemplo só cabe num documento ainda sem estrutura.
@@ -87,78 +87,44 @@ impl Estado {
                 }
                 return msg;
             }
-            Ok(l) => {
-                diagrama(ui, &l, cfg.intervalo, medido.as_deref());
-                ui.add_space(8.0);
-                ui.strong(tx("sim-linha"));
-                egui::Grid::new("linha")
-                    .striped(true)
-                    .spacing([14.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(tx("sim-recurso")).weak());
-                        ui.label(RichText::new(tx("sim-capacidade")).weak());
-                        for f in &l.fluxos {
-                            ui.label(
-                                RichText::new(fx("sim-tempo_de", &[("nome", sx(f.nome.clone()))]))
-                                    .weak(),
-                            );
-                        }
-                        ui.end_row();
-                        for r in &l.recursos {
-                            ui.label(&r.nome);
-                            ui.label(r.capacidade.to_string());
-                            for t in &r.tempos {
-                                ui.label(t.as_ref().map_or("—".to_string(), |d| {
-                                    utsim_idiomas::marca_decimal(&format!("{:.2}", d.mean()))
-                                }));
-                            }
-                            ui.end_row();
-                        }
-                    });
-                if l.fluxos.len() > 1 {
-                    ui.label(RichText::new(tx("sim-mistura")).weak());
-                }
-                for a in &l.avisos {
-                    ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
-                }
-            }
-        }
-        ui.add_space(10.0);
+            Ok(l) => l,
+        };
+        diagrama(ui, &l, cfg.intervalo, medido.as_deref());
+
+        // A corrida, numa linha só, com o Simular agora ao lado: o resultado fica logo abaixo
+        // do desenho, sem rolar a tela.
+        ui.add_space(8.0);
         ui.strong(tx("sim-corrida"));
-        egui::Grid::new("corrida")
-            .num_columns(2)
-            .spacing([10.0, 6.0])
-            .show(ui, |ui| {
-                ui.label(tx("sim-intervalo"));
-                ui.add(
-                    crate::widgets::arrasto(&mut cfg.intervalo)
-                        .speed(0.1)
-                        .range(0.001..=f64::MAX),
-                );
-                ui.end_row();
-                ui.label(tx("sim-duracao"));
-                ui.add(
-                    crate::widgets::arrasto(&mut cfg.duracao)
-                        .speed(10.0)
-                        .range(1.0..=f64::MAX),
-                );
-                ui.end_row();
-                ui.label(tx("sim-aquecimento"));
-                ui.add(
-                    crate::widgets::arrasto(&mut cfg.aquecimento)
-                        .speed(10.0)
-                        .range(0.0..=f64::MAX),
-                );
-                ui.end_row();
-                ui.label(tx("sim-replicacoes"));
-                ui.add(crate::widgets::arrasto(&mut cfg.replicacoes).range(1..=1000));
-                ui.end_row();
-            });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tx("sim-intervalo"));
+            ui.add(
+                crate::widgets::arrasto(&mut cfg.intervalo)
+                    .speed(0.1)
+                    .range(0.001..=f64::MAX),
+            );
+            ui.add_space(10.0);
+            ui.label(tx("sim-duracao"));
+            ui.add(
+                crate::widgets::arrasto(&mut cfg.duracao)
+                    .speed(10.0)
+                    .range(1.0..=f64::MAX),
+            );
+            ui.add_space(10.0);
+            ui.label(tx("sim-aquecimento"));
+            ui.add(
+                crate::widgets::arrasto(&mut cfg.aquecimento)
+                    .speed(10.0)
+                    .range(0.0..=f64::MAX),
+            );
+            ui.add_space(10.0);
+            ui.label(tx("sim-replicacoes"));
+            ui.add(crate::widgets::arrasto(&mut cfg.replicacoes).range(1..=1000));
+        });
         // O núcleo passa os tempos como estão: o modelo não tem unidade fixa.
-        ui.label(RichText::new(tx("sim-unidade_tempo")).weak());
+        ui.label(RichText::new(tx("sim-unidade_tempo")).weak().small());
 
         // Simular aqui mesmo: o mesmo motor do simulador, noutra thread.
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
             let livre = self.correndo.is_none();
             if ui
@@ -176,6 +142,9 @@ impl Estado {
         if let Some(r) = &p.resultado {
             resultado(ui, r, p.corrida_desatualizada());
         }
+
+        ui.add_space(10.0);
+        tabela_da_linha(ui, &l);
 
         ui.add_space(10.0);
         ui.strong(tx("sim-gerar_titulo"));
@@ -490,6 +459,37 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
     );
 }
 
+/// A tabela da linha: cada recurso com a capacidade e o tempo médio de cada variante.
+fn tabela_da_linha(ui: &mut Ui, l: &Linha) {
+    ui.strong(tx("sim-linha"));
+    egui::Grid::new("linha")
+        .striped(true)
+        .spacing([14.0, 4.0])
+        .show(ui, |ui| {
+            ui.label(RichText::new(tx("sim-recurso")).weak());
+            ui.label(RichText::new(tx("sim-capacidade")).weak());
+            for f in &l.fluxos {
+                ui.label(RichText::new(fx("sim-tempo_de", &[("nome", sx(f.nome.clone()))])).weak());
+            }
+            ui.end_row();
+            for r in &l.recursos {
+                ui.label(&r.nome);
+                ui.label(r.capacidade.to_string());
+                for t in &r.tempos {
+                    ui.label(t.as_ref().map_or("—".to_string(), |d| {
+                        utsim_idiomas::marca_decimal(&format!("{:.2}", d.mean()))
+                    }));
+                }
+                ui.end_row();
+            }
+        });
+    if l.fluxos.len() > 1 {
+        ui.label(RichText::new(tx("sim-mistura")).weak());
+    }
+    for a in &l.avisos {
+        ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
+    }
+}
 /// Um nome de arquivo a partir do nome do projeto.
 fn nome_arquivo(s: &str) -> String {
     let t: String = s
