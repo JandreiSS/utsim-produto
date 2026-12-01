@@ -26,7 +26,8 @@ Cada ferramenta funciona de dois jeitos:
 
 - **Sozinha, num estudo.** No cartão, **Em branco** abre um estudo vazio só daquela
   ferramenta e **Exemplo** abre o mesmo estudo já preenchido com a parte da bicicleta que é
-  dela. A barra lateral mostra só as telas da ferramenta. O Salvar grava **um arquivo só**
+  dela. Antes de abrir, o app pergunta o nome do estudo (Enter começa; dá para deixar em
+  branco e dar o nome no Salvar). A barra lateral mostra só as telas da ferramenta. O Salvar grava **um arquivo só**
   (`<nome>.estudo.json`), sem pasta, diário nem revisões; "Abrir estudo" e os recentes
   reabrem o arquivo.
 - **Dentro de um projeto.** O projeto junta todas as ferramentas numa pasta, e o que nasce

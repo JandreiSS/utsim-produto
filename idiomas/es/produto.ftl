@@ -819,7 +819,7 @@ car-cpk_coluna_ajuda = El último estudio de capacidad que volvió de UTSim Qual
 ini-ferramentas = Herramientas
 ini-ferramentas_texto = Cada herramienta se abre sola, en un estudio en blanco o con un ejemplo. Guarda cuando quiera y puede llevar el estudio a un proyecto después.
 ini-em_branco = En blanco
-ini-em_branco_ajuda = Abre un estudio vacío solo de esta herramienta. No se graba nada hasta que guarde.
+ini-em_branco_ajuda = Abre un estudio vacío solo de esta herramienta. Antes, pregunta el nombre. No se graba nada hasta que guarde.
 ini-exemplo = Ejemplo
 ini-exemplo_ajuda = Abre la herramienta ya rellenada con el ejemplo de la bicicleta, para ver cómo funciona.
 ini-aberta = abierta ahora
@@ -949,3 +949,8 @@ rel-sem_corrida = Ninguna simulación hecha todavía: la pantalla de la simulaci
 ## el siguiente paso en la barra de abajo
 app-proximo = Siguiente: { $tela }
 app-proximo_ajuda = El siguiente paso en el camino de quien monta el proyecto. La barra lateral lleva a cualquier pantalla.
+
+## el nombre del estudio al comienzo
+ini-nome_titulo = Nuevo estudio: { $ferramenta }
+ini-nome_ajuda = El nombre aparece en la barra lateral, en los informes y en el archivo, cuando guarde. Puede dejarlo en blanco y ponerlo al guardar.
+ini-comecar = Empezar

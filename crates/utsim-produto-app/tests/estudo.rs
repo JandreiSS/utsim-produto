@@ -106,8 +106,29 @@ fn o_inicio_mostra_as_ferramentas_e_o_cartao_abre_o_estudo() {
         .cloned()
         .unwrap();
     clicar(&mut app, &ctx, botao);
+    // O cartão pergunta o nome antes de abrir; o exemplo já sugere o dele.
+    let n = app.nome_estudo.clone().expect("a janela do nome");
+    assert_eq!((n.ferramenta, n.exemplo), (Ferramenta::Qfd, true));
+    assert_eq!(n.nome, tx("ex-bicicleta"));
+    assert_eq!(app.foco(), None, "o estudo ainda não abriu");
+    app.nome_estudo.as_mut().unwrap().nome = "  Garrafa térmica ".into();
+    let (_, comecar) = textos(&mut app, &ctx)
+        .into_iter()
+        .find(|(t, _)| t == tx("ini-comecar"))
+        .expect("o botão Começar");
+    clicar(&mut app, &ctx, comecar);
+    assert!(app.nome_estudo.is_none());
     assert_eq!(app.foco(), Some(Ferramenta::Qfd));
     assert_eq!(app.tela, Tela::Qfd);
+    let p = app.projeto.as_ref().unwrap();
+    assert_eq!(
+        p.nome, "Garrafa térmica",
+        "o nome dado vale por cima do exemplo"
+    );
+    assert!(
+        tem(&mut app, &ctx, "Garrafa térmica"),
+        "o nome aparece na barra"
+    );
     let p = app.projeto.as_ref().unwrap();
     assert!(!p.qfd.necessidades.is_empty(), "o exemplo veio");
     assert!(p.requisitos.is_empty() && p.itens.is_empty(), "só a casa");
@@ -212,7 +233,7 @@ fn trocar_de_estudo_com_trabalho_nao_salvo_pergunta() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = novo_app(dir.path());
     // Do projeto em branco para um estudo: nada a perguntar.
-    app.pedir(Depois::Estudo(Ferramenta::Estrutura, false));
+    app.pedir(Depois::Estudo(Ferramenta::Estrutura, false, String::new()));
     assert!(!app.guarda.perguntando());
     assert_eq!(app.foco(), Some(Ferramenta::Estrutura));
     assert_eq!(app.tela, Tela::Estrutura);
@@ -221,15 +242,16 @@ fn trocar_de_estudo_com_trabalho_nao_salvo_pergunta() {
         .unwrap()
         .novo_item("Bicicleta", utsim_produto_core::TipoItem::Produto);
     // Com trabalho no estudo, abrir outro pergunta; "Cancelar" deixa tudo como está.
-    app.pedir(Depois::Estudo(Ferramenta::Qfd, true));
+    app.pedir(Depois::Estudo(Ferramenta::Qfd, true, "Casa".into()));
     assert!(app.guarda.perguntando());
     app.responder_nao_salvo(Resposta::Cancelar);
     assert_eq!(app.foco(), Some(Ferramenta::Estrutura));
     assert_eq!(app.projeto.as_ref().unwrap().itens.len(), 1);
     // "Não salvar" segue para o outro estudo.
-    app.pedir(Depois::Estudo(Ferramenta::Qfd, true));
+    app.pedir(Depois::Estudo(Ferramenta::Qfd, true, "Casa".into()));
     app.responder_nao_salvo(Resposta::NaoSalvar);
     assert_eq!(app.foco(), Some(Ferramenta::Qfd));
+    assert_eq!(app.projeto.as_ref().unwrap().nome, "Casa");
     assert!(app.projeto.as_ref().unwrap().itens.is_empty());
     // "Novo projeto" volta ao projeto inteiro, com todas as telas.
     app.pedir(Depois::Novo);
@@ -301,6 +323,13 @@ fn os_estudos_desenham_nas_cinco_linguas() {
         app.salvar();
         quadro(&mut app, &ctx, Vec::new());
         app.novo = None;
+        // A janela do nome, em branco e com o exemplo.
+        for exemplo in [false, true] {
+            app.perguntar_nome_do_estudo(Ferramenta::Fases, exemplo);
+            quadro(&mut app, &ctx, Vec::new());
+            quadro(&mut app, &ctx, Vec::new());
+        }
+        app.nome_estudo = None;
     }
     utsim_idiomas::definir_nesta_thread(None);
     assert!(TEXTOS.faltas().is_empty(), "{:?}", TEXTOS.faltas());
@@ -344,5 +373,78 @@ fn telas_vazias_tem_o_proximo_passo() {
     clicar(&mut app, &ctx, botao);
     assert!(app.projeto.as_ref().unwrap().linha().is_ok());
     assert!(tem(&mut app, &ctx, tx("sim-linha")));
+    utsim_idiomas::definir_nesta_thread(None);
+}
+
+#[test]
+fn o_nome_do_estudo_e_perguntado_no_comeco() {
+    use eframe::egui::Key;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = novo_app(dir.path());
+    let ctx = egui::Context::default();
+    let tecla = |key: Key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    // Em branco, o campo vem vazio, já com o cursor: é só digitar e dar Enter.
+    app.perguntar_nome_do_estudo(Ferramenta::Requisitos, false);
+    assert_eq!(app.nome_estudo.as_ref().unwrap().nome, "");
+    quadro(&mut app, &ctx, Vec::new());
+    quadro(&mut app, &ctx, Vec::new());
+    quadro(
+        &mut app,
+        &ctx,
+        vec![Event::Text("Cadeira de escritório".into())],
+    );
+    assert_eq!(
+        app.nome_estudo.as_ref().unwrap().nome,
+        "Cadeira de escritório",
+        "o campo já estava com o cursor"
+    );
+    quadro(&mut app, &ctx, vec![tecla(Key::Enter)]);
+    quadro(&mut app, &ctx, Vec::new());
+    assert!(app.nome_estudo.is_none());
+    assert_eq!(app.foco(), Some(Ferramenta::Requisitos));
+    assert_eq!(app.projeto.as_ref().unwrap().nome, "Cadeira de escritório");
+    // O estudo recém-nomeado ainda não é trabalho por salvar.
+    assert!(!app.nao_salvo());
+    // O Salvar já vem com o nome dado no começo.
+    app.salvar();
+    assert_eq!(app.novo.as_ref().unwrap().nome, "Cadeira de escritório");
+    app.novo = None;
+
+    // Esc cancela: nada muda.
+    app.tela = Tela::Inicio;
+    app.perguntar_nome_do_estudo(Ferramenta::Qfd, true);
+    quadro(&mut app, &ctx, Vec::new());
+    quadro(&mut app, &ctx, vec![tecla(Key::Escape)]);
+    assert!(app.nome_estudo.is_none());
+    assert_eq!(app.foco(), Some(Ferramenta::Requisitos));
+
+    // Dá para começar sem nome: fica "Sem nome" até o Salvar, que sugere o da ferramenta.
+    app.perguntar_nome_do_estudo(Ferramenta::Fases, false);
+    app.confirmar_nome_do_estudo();
+    assert_eq!(app.foco(), Some(Ferramenta::Fases));
+    assert_eq!(app.projeto.as_ref().unwrap().nome, "");
+    app.salvar();
+    assert_eq!(
+        app.novo.as_ref().unwrap().nome,
+        ferramentas::nome(Ferramenta::Fases)
+    );
+    app.novo = None;
+
+    // Com trabalho por salvar no estudo aberto, confirmar o nome ainda pergunta antes.
+    app.projeto.as_mut().unwrap().fases.fases[0].nome = "Descoberta".into();
+    app.perguntar_nome_do_estudo(Ferramenta::Estrutura, false);
+    app.nome_estudo.as_mut().unwrap().nome = "Mesa".into();
+    app.confirmar_nome_do_estudo();
+    assert!(app.guarda.perguntando());
+    assert_eq!(app.foco(), Some(Ferramenta::Fases));
+    app.responder_nao_salvo(Resposta::NaoSalvar);
+    assert_eq!(app.foco(), Some(Ferramenta::Estrutura));
+    assert_eq!(app.projeto.as_ref().unwrap().nome, "Mesa");
     utsim_idiomas::definir_nesta_thread(None);
 }

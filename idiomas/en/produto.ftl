@@ -819,7 +819,7 @@ car-cpk_coluna_ajuda = The latest capability study that came back from UTSim Qua
 ini-ferramentas = Tools
 ini-ferramentas_texto = Each tool opens on its own, in a blank study or with an example. You save whenever you like and can take the study into a project later.
 ini-em_branco = Blank
-ini-em_branco_ajuda = Opens an empty study of this tool only. Nothing is written until you save.
+ini-em_branco_ajuda = Opens an empty study of this tool only. It asks for the name first. Nothing is written until you save.
 ini-exemplo = Example
 ini-exemplo_ajuda = Opens the tool already filled with the bicycle example, to see how it works.
 ini-aberta = open now
@@ -949,3 +949,8 @@ rel-sem_corrida = No simulation run yet: the simulation screen has the Simulate 
 ## the next step on the bottom bar
 app-proximo = Next: { $tela }
 app-proximo_ajuda = The next step on the path of whoever builds the project. The sidebar takes you to any screen.
+
+## the study name at the start
+ini-nome_titulo = New study: { $ferramenta }
+ini-nome_ajuda = The name shows on the sidebar, in the reports and in the file, when you save. You can leave it blank and name it when saving.
+ini-comecar = Start

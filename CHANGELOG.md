@@ -20,6 +20,7 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Simular agora.** A tela "Para a simulação" roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem gravar arquivo: mostra quantos saíram, a cadência, o tempo de atravessamento, o gargalo medido e, por recurso, ocupação, fila e espera (e, com variantes, o que saiu de cada uma). O desenho da linha passa a mostrar a ocupação medida, o resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele. Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
 - **Relatório de cada ferramenta** em HTML e PDF, pelo botão "Relatório" na barra de baixo: requisitos com a rastreabilidade, casa da qualidade (matriz, importância, telhado e avaliação), fases, estrutura com a explosão por produto e variante, roteiros com as características e a linha com o resultado da simulação. Sai na pasta `relatorios` ao lado do projeto ou do estudo, e um clique mostra o arquivo.
 
+- **Nome do estudo no começo.** O cartão de uma ferramenta pergunta o nome do estudo antes de abri-lo (com o exemplo, já sugere o dele). Enter começa, Esc cancela, e dá para deixar em branco. O nome aparece na barra lateral e nos relatórios, e o Salvar já vem com ele.
 - **Próximo passo.** Na barra de baixo, à direita, o botão "Próximo: … →" leva à tela seguinte do caminho (a ordem da Visão geral); no fim de um estudo, ele abre "Levar para um projeto".
 
 ### Corrigido

@@ -822,7 +822,7 @@ car-cpk_coluna_ajuda = La dernière étude de capabilité revenue d'UTSim Qualid
 ini-ferramentas = Outils
 ini-ferramentas_texto = Chaque outil s'ouvre seul, dans une étude vide ou avec un exemple. Vous enregistrez quand vous voulez et pouvez intégrer l'étude à un projet plus tard.
 ini-em_branco = Vide
-ini-em_branco_ajuda = Ouvre une étude vide de cet outil seulement. Rien n'est écrit tant que vous n'enregistrez pas.
+ini-em_branco_ajuda = Ouvre une étude vide de cet outil seulement. Demande d'abord le nom. Rien n'est écrit tant que vous n'enregistrez pas.
 ini-exemplo = Exemple
 ini-exemplo_ajuda = Ouvre l'outil déjà rempli avec l'exemple du vélo, pour voir comment il fonctionne.
 ini-aberta = ouvert maintenant
@@ -952,3 +952,8 @@ rel-sem_corrida = Aucune simulation effectuée pour l'instant : l'écran de la s
 ## l'étape suivante dans la barre du bas
 app-proximo = Suivant : { $tela }
 app-proximo_ajuda = L'étape suivante sur le chemin de celui qui construit le projet. La barre latérale mène à n'importe quel écran.
+
+## le nom de l'étude au début
+ini-nome_titulo = Nouvelle étude : { $ferramenta }
+ini-nome_ajuda = Le nom apparaît dans la barre latérale, dans les rapports et dans le fichier, à l'enregistrement. Vous pouvez le laisser vide et le donner à l'enregistrement.
+ini-comecar = Commencer

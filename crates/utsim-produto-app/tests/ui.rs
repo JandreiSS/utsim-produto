@@ -223,6 +223,14 @@ fn capturas() {
     app.novo_estudo(F::Roteiros, false);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_roteiros_em_branco");
+    // A janela do nome de um estudo novo, aberta por um cartão do Início.
+    app.novo_em_branco();
+    app.tela = Tela::Inicio;
+    app.perguntar_nome_do_estudo(F::Qfd, false);
+    let img = cap.imagem(4, |ui| app.draw(ui));
+    conferir(&img, "produto_estudo_nome");
+    app.nome_estudo = None;
+    app.novo_estudo(F::Roteiros, false);
     // A janela Salvar, depois de assentar (ela acerta o tamanho nos primeiros quadros).
     app.salvar();
     let img = cap.imagem(12, |ui| app.draw(ui));

@@ -53,6 +53,17 @@ pub struct NovoProjeto {
     pub pasta: String,
 }
 
+/// A janela que pergunta o nome de um estudo novo, antes de ele abrir.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NomeEstudo {
+    pub ferramenta: Ferramenta,
+    /// O estudo vem com o exemplo.
+    pub exemplo: bool,
+    pub nome: String,
+    /// O campo do nome já recebeu o cursor (só no primeiro quadro).
+    focado: bool,
+}
+
 /// O que espera a resposta de "Salvar / Não salvar / Cancelar".
 #[derive(Clone, Debug, PartialEq)]
 pub enum Depois {
@@ -60,8 +71,8 @@ pub enum Depois {
     Novo,
     /// Abrir o projeto da pasta.
     Abrir(PathBuf),
-    /// Começar o estudo de uma ferramenta só, em branco ou com o exemplo.
-    Estudo(Ferramenta, bool),
+    /// Começar o estudo de uma ferramenta só, em branco ou com o exemplo, com o nome dado.
+    Estudo(Ferramenta, bool, String),
     /// Abrir o estudo do arquivo.
     AbrirEstudo(PathBuf),
 }
@@ -92,6 +103,8 @@ pub struct App {
     branco: Option<Projeto>,
     /// A janela "Levar para um projeto" de um estudo está aberta.
     pub levar: bool,
+    /// A janela do nome de um estudo novo (aberta por um cartão do Início).
+    pub nome_estudo: Option<NomeEstudo>,
     /// O último relatório gravado, para mostrar no explorador com um clique.
     pub ultimo_relatorio: Option<PathBuf>,
     /// O título posto na janela por último.
@@ -166,6 +179,7 @@ impl App {
             guarda: Guarda::default(),
             branco: None,
             levar: false,
+            nome_estudo: None,
             ultimo_relatorio: None,
             titulo_janela: String::new(),
             automatico: false,
@@ -233,13 +247,49 @@ impl App {
         })
     }
 
-    /// Começa o estudo de uma ferramenta só, sem arquivo (o que estava aberto sai da tela).
-    /// Com `exemplo`, já vem preenchido com a parte da bicicleta que é dela.
+    /// Abre a janela que pergunta o nome de um estudo novo. Em branco, o campo vem vazio;
+    /// com o exemplo, já vem com o nome dele.
+    pub fn perguntar_nome_do_estudo(&mut self, f: Ferramenta, exemplo: bool) {
+        self.nome_estudo = Some(NomeEstudo {
+            ferramenta: f,
+            exemplo,
+            nome: if exemplo {
+                tx("ex-bicicleta").to_string()
+            } else {
+                String::new()
+            },
+            focado: false,
+        });
+    }
+
+    /// A pessoa confirmou o nome: começa o estudo (com trabalho não salvo aberto, pergunta
+    /// antes, como em qualquer troca de documento).
+    pub fn confirmar_nome_do_estudo(&mut self) {
+        if let Some(n) = self.nome_estudo.take() {
+            self.pedir(Depois::Estudo(
+                n.ferramenta,
+                n.exemplo,
+                n.nome.trim().to_string(),
+            ));
+        }
+    }
+
+    /// Começa o estudo de uma ferramenta só, sem arquivo e ainda sem nome.
     pub fn novo_estudo(&mut self, f: Ferramenta, exemplo: bool) {
+        self.novo_estudo_com_nome(f, exemplo, "");
+    }
+
+    /// Começa o estudo de uma ferramenta só, sem arquivo (o que estava aberto sai da tela).
+    /// Com `exemplo`, já vem preenchido com a parte da bicicleta que é dela. O nome dado
+    /// vale por cima do nome do exemplo; vazio, o estudo fica sem nome até o Salvar.
+    pub fn novo_estudo_com_nome(&mut self, f: Ferramenta, exemplo: bool, nome: &str) {
         self.novo_em_branco();
         let mut p = Projeto::estudo(f, fases_padrao());
         if exemplo {
             crate::exemplo::da_ferramenta(&mut p);
+        }
+        if !nome.trim().is_empty() {
+            p.nome = nome.trim().to_string();
         }
         // O exemplo recém-aberto não é trabalho por salvar: só o que a pessoa mudar nele.
         self.branco = Some(p.clone());
@@ -602,10 +652,10 @@ impl App {
                 self.salvo = self.projeto.clone();
                 self.abrir(&pasta);
             }
-            Pedido::Acao(Depois::Estudo(f, exemplo)) => {
+            Pedido::Acao(Depois::Estudo(f, exemplo, nome)) => {
                 self.por_gravar = false;
                 self.salvo = self.projeto.clone();
-                self.novo_estudo(f, exemplo);
+                self.novo_estudo_com_nome(f, exemplo, &nome);
             }
             Pedido::Acao(Depois::AbrirEstudo(arquivo)) => {
                 self.por_gravar = false;
@@ -1317,6 +1367,9 @@ impl App {
         if self.levar {
             self.janela_levar(ui.ctx());
         }
+        if self.nome_estudo.is_some() {
+            self.janela_nome_do_estudo(ui.ctx());
+        }
         // Fechar, novo ou abrir com trabalho que nunca foi salvo: pergunta antes.
         match self.guarda.quadro(ui.ctx(), self.nao_salvo()) {
             Some(Evento::Salvar) => self.salvar(),
@@ -1746,8 +1799,9 @@ impl App {
             self.config.gravar(self.arquivo_config.as_deref());
         }
         match ferramenta {
-            Some(ferramentas::Escolha::EmBranco(f)) => self.pedir(Depois::Estudo(f, false)),
-            Some(ferramentas::Escolha::Exemplo(f)) => self.pedir(Depois::Estudo(f, true)),
+            // O cartão pergunta o nome antes de abrir o estudo.
+            Some(ferramentas::Escolha::EmBranco(f)) => self.perguntar_nome_do_estudo(f, false),
+            Some(ferramentas::Escolha::Exemplo(f)) => self.perguntar_nome_do_estudo(f, true),
             None => {}
         }
         match escolha {
@@ -1813,6 +1867,60 @@ impl App {
             .and_then(|p| Path::new(p).parent().map(|p| p.display().to_string()))
             .or_else(|| arquivos::documentos().map(|d| d.display().to_string()))
             .unwrap_or_default()
+    }
+
+    /// A janela do nome de um estudo novo: o campo, "Começar" e "Cancelar". Enter começa e
+    /// Esc cancela.
+    fn janela_nome_do_estudo(&mut self, ctx: &egui::Context) {
+        let Some(mut n) = self.nome_estudo.clone() else {
+            return;
+        };
+        let mut aberta = true;
+        let (mut comecar, mut cancelar) = (false, false);
+        let titulo = fx(
+            "ini-nome_titulo",
+            &[(
+                "ferramenta",
+                sx(ferramentas::nome(n.ferramenta).to_string()),
+            )],
+        );
+        egui::Window::new(titulo)
+            .id(egui::Id::new("nome_do_estudo"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut aberta)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                ui.set_width(440.0);
+                ui.label(tx("ab-nome_do_estudo"));
+                let campo = ui.add(
+                    egui::TextEdit::singleline(&mut n.nome)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(tx("vis-nome_dica")),
+                );
+                if !n.focado {
+                    campo.request_focus();
+                    n.focado = true;
+                }
+                comecar = campo.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.label(RichText::new(tx("ini-nome_ajuda")).small().weak());
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    comecar |= ui
+                        .add(utsim_ui_tema::widgets::primary(tx("ini-comecar")))
+                        .clicked();
+                    cancelar = ui.button(tx("req-cancelar")).clicked();
+                });
+            });
+        cancelar |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if comecar {
+            self.nome_estudo = Some(n);
+            self.confirmar_nome_do_estudo();
+        } else if cancelar || !aberta {
+            self.nome_estudo = None;
+        } else {
+            self.nome_estudo = Some(n);
+        }
     }
 
     /// A janela "Levar para um projeto": o estudo vira um projeto, ou entra num que existe.

@@ -109,3 +109,33 @@ fn o_levar_abre_com_os_dois_caminhos_inteiros() {
     }
     utsim_idiomas::definir_nesta_thread(None);
 }
+
+/// A janela do nome de um estudo novo abre inteira, com o Começar e o Cancelar dentro dela.
+#[test]
+fn o_nome_do_estudo_abre_inteiro() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    utsim_ui_tema::install(&ctx);
+    for i in Idioma::TODOS {
+        utsim_idiomas::definir_nesta_thread(Some(i));
+        let mut app = App::new(Some(dir.path().join("cfg").join("produto.json")));
+        for _ in 0..3 {
+            quadro(&mut app, &ctx, "");
+        }
+        app.perguntar_nome_do_estudo(Ferramenta::Simulacao, true);
+        for chave in ["ini-comecar", "req-cancelar"] {
+            let mut vistos = 0;
+            for k in 0..6 {
+                for (texto, recorte) in quadro(&mut app, &ctx, tx(chave)) {
+                    vistos += 1;
+                    assert!(
+                        recorte.left() <= texto.left() && texto.right() <= recorte.right(),
+                        "{i:?} {chave}, quadro {k}"
+                    );
+                }
+            }
+            assert!(vistos >= 4, "{i:?} {chave}: {vistos}");
+        }
+    }
+    utsim_idiomas::definir_nesta_thread(None);
+}

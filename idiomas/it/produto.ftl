@@ -822,7 +822,7 @@ car-cpk_coluna_ajuda = L'ultimo studio di capacità tornato da UTSim Qualidade: 
 ini-ferramentas = Strumenti
 ini-ferramentas_texto = Ogni strumento si apre da solo, in uno studio vuoto o con un esempio. Salvi quando vuoi e puoi portare lo studio in un progetto più tardi.
 ini-em_branco = Vuoto
-ini-em_branco_ajuda = Apre uno studio vuoto solo di questo strumento. Non viene scritto nulla finché non salvi.
+ini-em_branco_ajuda = Apre uno studio vuoto solo di questo strumento. Prima chiede il nome. Non viene scritto nulla finché non salvi.
 ini-exemplo = Esempio
 ini-exemplo_ajuda = Apre lo strumento già compilato con l'esempio della bicicletta, per vedere come funziona.
 ini-aberta = aperto ora
@@ -952,3 +952,8 @@ rel-sem_corrida = Nessuna simulazione eseguita finora: la schermata della simula
 ## il passo successivo nella barra in basso
 app-proximo = Successivo: { $tela }
 app-proximo_ajuda = Il passo successivo nel percorso di chi costruisce il progetto. La barra laterale porta a qualsiasi schermata.
+
+## il nome dello studio all'inizio
+ini-nome_titulo = Nuovo studio: { $ferramenta }
+ini-nome_ajuda = Il nome compare nella barra laterale, nei report e nel file, quando salvi. Puoi lasciarlo vuoto e darlo al salvataggio.
+ini-comecar = Inizia
