@@ -59,6 +59,10 @@ pub struct Resultado {
     /// Quantos saíram pelo refugo, por replicação (média).
     #[serde(default)]
     pub refugados: f64,
+    /// Quantas peças de componente foram refugadas e repostas, por replicação (média). Só
+    /// com a montagem em paralelo.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub pecas_refugadas: f64,
     /// Quantos ainda estavam na linha no fim, por replicação (média).
     pub em_processo: f64,
     pub recursos: Vec<ResultadoRecurso>,
@@ -89,6 +93,10 @@ impl Resultado {
     }
 }
 
+fn zero(x: &f64) -> bool {
+    *x == 0.0
+}
+
 fn media(v: impl Iterator<Item = f64>) -> f64 {
     let (soma, n) = v.fold((0.0, 0usize), |(s, n), x| (s + x, n + 1));
     if n == 0 { 0.0 } else { soma / n as f64 }
@@ -115,6 +123,7 @@ impl Resultado {
             &mut self.atravessamento,
             &mut self.atravessamento_maximo,
             &mut self.refugados,
+            &mut self.pecas_refugadas,
             &mut self.em_processo,
         ] {
             *x = curto(*x);
@@ -141,13 +150,19 @@ impl Resultado {
 impl Projeto {
     /// O resumo do que uma corrida simula: os roteiros e os parâmetros dela.
     pub fn resumo_corrida(&self, cfg: &Config) -> String {
-        let v = serde_json::json!([
+        let mut v = serde_json::json!([
             self.resumo_simulacao(),
             cfg.intervalo,
             cfg.duracao,
             cfg.aquecimento,
             cfg.replicacoes
         ]);
+        // Só entra na conta quando ligada: o resumo de uma corrida antiga continua igual.
+        if cfg.juncao
+            && let Some(lista) = v.as_array_mut()
+        {
+            lista.push(serde_json::json!("juncao"));
+        }
         utsim_diario::sha256_hex(v.to_string().as_bytes())
     }
 
@@ -162,7 +177,7 @@ impl Projeto {
     /// Gera o modelo e roda as replicações. Não grava nada: quem chama guarda o resultado.
     pub fn simular(&self, cfg: &Config) -> Result<Resultado, Erro> {
         let (modelo, _) = self.gerar_modelo(cfg)?;
-        let rede = self.rede()?;
+        let rede = self.rede_com(cfg.juncao)?;
         let corridas = modelo
             .run_replications()
             .map_err(|e| Erro::Modelo(e.to_string()))?;
@@ -264,6 +279,10 @@ impl Projeto {
                 .iter()
                 .map(|r| bloco(r, crate::simulacao::REFUGO).map_or(0.0, |b| b.input as f64)),
         );
+        let pecas_refugadas =
+            media(corridas.iter().map(|r| {
+                bloco(r, crate::simulacao::REFUGO_DE_PECAS).map_or(0.0, |b| b.input as f64)
+            }));
         Resultado {
             replicacoes: corridas.len() as u32,
             janela: media(corridas.iter().map(|r| r.end_time - r.stats_from)),
@@ -278,6 +297,7 @@ impl Projeto {
             atravessamento: media(no_sistema.iter().filter(|x| x.count > 0).map(|x| x.mean)),
             atravessamento_maximo: no_sistema.iter().map(|x| x.max).fold(0.0, f64::max),
             refugados,
+            pecas_refugadas,
             em_processo: (chegaram - produzidos - refugados).max(0.0),
             recursos,
             fluxos,

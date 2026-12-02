@@ -1114,3 +1114,21 @@ exr-rec_solda2 = Soldadura 2
 exr-rec_cabine = Cabina de pintura
 exr-rec_injetora = Inyectora
 exr-rec_inspecao = Inspección
+
+## El montaje en paralelo: los componentes hechos a la vez y la unión
+sim-montagem = Los componentes se hacen
+sim-montagem_serie = uno después del otro
+sim-montagem_paralelo = a la vez, y se unen en el montaje
+sim-montagem_ajuda = Uno después del otro: la misma pieza pasa por la ruta de cada componente y después por la del producto. A la vez: cada componente con ruta tiene su línea, en las cantidades de la estructura, y todos se unen antes de la primera operación del ítem que los recibe.
+sim-junta = une { $itens }
+sim-refugo_repoe = desecho { $pct } %, con reposición
+sim-kpi_repostas = Piezas repuestas por corrida
+sim-kpi_repostas_det = componentes desechados y hechos de nuevo
+sim-juncao_ajuda = Montaje en paralelo: cada componente con ruta tiene su línea, que empieza cuando llega el pedido (en la llegada, o en el círculo pequeño). El rombo marca dónde se unen las piezas, en las cantidades de la estructura. La carga cuenta las cantidades y las piezas repuestas.
+rel-juncao = Montaje en paralelo
+rel-juncao_item = Ítem montado
+rel-juncao_recebe = Une
+rel-juncao_antes = Antes de
+exp-quantidade_inteira = { $fluxo }: { $item } entra { $quantidade } veces en la estructura; la unión usa { $usada }.
+exp-volta_outro_trecho = { $fluxo }: el retrabajo de { $operacao } volvería a la línea de otro componente; con el montaje en paralelo, rehace la propia operación.
+exp-juncao_sem_tempos = Con el montaje en paralelo, los tiempos no se graban en un modelo que ya existe: genere el modelo de nuevo.

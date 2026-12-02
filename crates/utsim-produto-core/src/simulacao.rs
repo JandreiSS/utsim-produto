@@ -1,18 +1,25 @@
 //! O produto na simulação: um modelo do UTSim gerado a partir das variantes, da estrutura e
 //! dos roteiros, ou os tempos e as características gravados num modelo que já existe.
 //!
-//! O modelo gerado é uma linha em série:
+//! O modelo gerado é a rede que os roteiros pedem:
 //!
 //! - um tipo de item por variante (ou por produto, sem variantes), na mesma ordem: o tipo
 //!   `k` (a partir de 1) é a `k`-ésima variante;
 //! - uma fonte "Chegada" com a mistura das variantes pela participação na demanda;
-//! - para cada recurso, uma fila e um processador com o nome do recurso. Os recursos seguem
-//!   a ordem das operações (componentes do nível mais fundo primeiro, depois a sequência);
-//! - o tempo de cada variante entra numa receita (`recipe`) sobre o rótulo `type`; uma
-//!   variante que não passa pelo recurso tem tempo zero nele;
+//! - para cada grupo de estações (uma só, ou várias em paralelo), uma fila; para cada
+//!   estação, um processador com o nome do recurso;
+//! - cada variante segue o roteiro dela: onde os destinos diferem, a porta vem de um rótulo
+//!   `rota_<n>` do tipo de item;
+//! - o retrabalho e o refugo de uma operação são uma fila de passagem "Desvio" com saída
+//!   por pesos;
+//! - com a montagem em paralelo ([`Config::juncao`]), cada componente com roteiro é feito
+//!   no trecho dele: um separador copia o pedido para cada componente, e um combinador
+//!   junta as quantidades da estrutura antes da primeira operação do item que os recebe;
+//! - o tempo de cada variante entra numa receita (`recipe`) sobre o rótulo `type` (ou
+//!   `peca`, com a montagem em paralelo);
 //! - as características com operação vão para `quality.characteristics` do processador,
 //!   com LIE e LSE (a Qualidade lê do nó);
-//! - uma saída "Saída".
+//! - uma saída "Saída" e, se houver refugo, as saídas dele.
 //!
 //! Só campos que o formato do modelo já tem são escritos.
 
@@ -24,7 +31,7 @@ use serde_json::{Value, json};
 use utsim_core::{Dist, ITEM_TYPE_LABEL};
 use utsim_model::{CharacteristicDef, Model, ObjectKind, QualityDef, Recipe, RecipeTime};
 
-use crate::{Erro, Id, Operacao, Projeto, TipoItem};
+use crate::{Erro, Id, Operacao, Projeto, TipoItem, Variante};
 
 /// Os parâmetros da corrida do modelo gerado (gravados no projeto, em `simulacao`).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -38,6 +45,12 @@ pub struct Config {
     /// Onde gerar o modelo; vazio: ao lado do projeto, com o nome dele.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub destino: String,
+    /// A montagem em paralelo: cada componente com roteiro é feito no trecho dele, ao mesmo
+    /// tempo que os outros, e todos se juntam (nas quantidades da estrutura) antes da
+    /// primeira operação do item que os recebe. Sem isso, os componentes são feitos um
+    /// depois do outro, na mesma peça que anda pela linha.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub juncao: bool,
 }
 
 impl Default for Config {
@@ -48,6 +61,7 @@ impl Default for Config {
             aquecimento: 0.0,
             replicacoes: 5,
             destino: String::new(),
+            juncao: false,
         }
     }
 }
@@ -69,7 +83,9 @@ pub struct Recurso {
     pub nome: String,
     pub capacidade: usize,
     pub setup: Option<Dist>,
-    /// Por fluxo, na ordem dos fluxos: o tempo (`None`: não passa por aqui).
+    /// Por trecho, na ordem de [`Rede::trechos`]: o tempo (`None`: não passa por aqui). Os
+    /// primeiros trechos são os dos fluxos, na ordem deles: sem a montagem em paralelo, é
+    /// o tempo de cada fluxo.
     pub tempos: Vec<Option<Dist>>,
     /// As operações que caem neste recurso.
     pub operacoes: Vec<Id>,
@@ -87,6 +103,10 @@ pub struct Linha {
 pub const CHEGADA: &str = "Chegada";
 pub const SAIDA: &str = "Saída";
 pub const REFUGO: &str = "Refugo";
+/// A saída das peças refugadas num trecho de componente (outra entra no lugar).
+pub const REFUGO_DE_PECAS: &str = "Refugo de componentes";
+/// O rótulo que diz de que trecho é a peça, no modelo com a montagem em paralelo.
+pub const ROTULO_DA_PECA: &str = "peca";
 
 /// Um grupo de estações que fazem a mesma operação: uma fila e os recursos que ela alimenta
 /// (um só, ou vários em paralelo).
@@ -112,78 +132,186 @@ pub struct Passo {
     pub refugo: f64,
 }
 
-/// A rede que os roteiros pedem: os recursos, os grupos e o caminho de cada fluxo.
+/// Um trecho da rede: a linha que faz um item, com um passo por operação. Sem a montagem
+/// em paralelo, cada fluxo tem um trecho só. Com ela, cada componente com roteiro tem o
+/// trecho dele, e os trechos se juntam antes do primeiro passo do trecho que os recebe.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trecho {
+    /// O fluxo (índice em [`Linha::fluxos`]).
+    pub fluxo: usize,
+    /// O item que sai pronto do trecho.
+    pub item: Id,
+    pub nome: String,
+    pub passos: Vec<Passo>,
+    /// O trecho que recebe este (índice em [`Rede::trechos`], sempre menor que o deste).
+    /// `None`: é o trecho do produto, que vai para a saída.
+    pub pai: Option<usize>,
+    /// Quantas unidades deste entram em cada unidade do pai.
+    pub quantidade: usize,
+}
+
+/// A rede que os roteiros pedem: os recursos, os grupos e os trechos de cada fluxo.
 #[derive(Clone, Debug)]
 pub struct Rede {
     pub linha: Linha,
     pub grupos: Vec<Grupo>,
-    /// O caminho de cada fluxo, na ordem de [`Linha::fluxos`].
-    pub caminhos: Vec<Vec<Passo>>,
+    /// Primeiro o trecho de cada fluxo, na ordem de [`Linha::fluxos`] (o do produto);
+    /// depois os dos componentes, cada um depois do trecho que o recebe.
+    pub trechos: Vec<Trecho>,
 }
 
-/// Para onde um fluxo vai ao sair de um grupo.
+/// Para onde uma peça vai ao sair de um grupo.
 #[derive(Clone, Debug, PartialEq)]
 struct SaidaDoGrupo {
     segue: String,
     retrabalho: f64,
     volta: String,
     refugo: f64,
+    /// Num trecho de componente, a peça refugada é reposta: onde a nova entra.
+    repor: Option<String>,
 }
 
 impl Rede {
     /// Todos os fluxos passam pelos mesmos grupos na mesma ordem, sem estação em paralelo,
-    /// retrabalho nem refugo: a linha em série de sempre.
+    /// retrabalho, refugo nem junção: a linha em série de sempre.
     pub fn em_serie(&self) -> bool {
-        let simples = |c: &Vec<Passo>| c.iter().all(|p| p.retrabalho == 0.0 && p.refugo == 0.0);
-        let ordem = |c: &Vec<Passo>| c.iter().map(|p| p.grupo).collect::<Vec<_>>();
+        let simples = |t: &Trecho| {
+            t.pai.is_none()
+                && t.passos
+                    .iter()
+                    .all(|p| p.retrabalho == 0.0 && p.refugo == 0.0)
+        };
+        let ordem = |t: &Trecho| t.passos.iter().map(|p| p.grupo).collect::<Vec<_>>();
         self.grupos.iter().all(|g| g.estacoes.len() == 1)
-            && self.caminhos.iter().all(simples)
+            && self.trechos.iter().all(simples)
             && self
-                .caminhos
+                .trechos
                 .windows(2)
                 .all(|par| ordem(&par[0]) == ordem(&par[1]))
     }
 
-    /// Se algum passo manda peças para o refugo.
+    /// Se algum trecho de componente se junta a outro (a montagem em paralelo).
+    pub fn tem_juncao(&self) -> bool {
+        self.trechos.iter().any(|t| t.pai.is_some())
+    }
+
+    /// Os trechos que entram neste, na ordem da estrutura.
+    pub fn filhos(&self, trecho: usize) -> Vec<usize> {
+        (0..self.trechos.len())
+            .filter(|t| self.trechos[*t].pai == Some(trecho))
+            .collect()
+    }
+
+    /// Se algum passo manda produtos para o refugo (a peça sai da linha).
     pub fn tem_refugo(&self) -> bool {
-        self.caminhos.iter().flatten().any(|p| p.refugo > 0.0)
+        self.trechos
+            .iter()
+            .filter(|t| t.pai.is_none())
+            .flat_map(|t| &t.passos)
+            .any(|p| p.refugo > 0.0)
+    }
+
+    /// Se algum trecho de componente refuga peças (outra entra no lugar).
+    pub fn tem_refugo_de_pecas(&self) -> bool {
+        self.trechos
+            .iter()
+            .filter(|t| t.pai.is_some())
+            .flat_map(|t| &t.passos)
+            .any(|p| p.refugo > 0.0)
     }
 
     /// A camada de cada grupo no desenho: um grupo fica depois de todos os que o antecedem
-    /// em algum caminho (o retrabalho não conta).
+    /// em algum trecho, e o primeiro grupo de um trecho fica depois do último de cada
+    /// trecho que entra nele (o retrabalho não conta).
     pub fn niveis(&self) -> Vec<usize> {
         let n = self.grupos.len();
+        let mut pares: Vec<(usize, usize)> = Vec::new();
+        for t in &self.trechos {
+            pares.extend(t.passos.windows(2).map(|par| (par[0].grupo, par[1].grupo)));
+            if let (Some(pai), Some(ultimo)) = (t.pai, t.passos.last())
+                && let Some(primeiro) = self.trechos[pai].passos.first()
+            {
+                pares.push((ultimo.grupo, primeiro.grupo));
+            }
+        }
         let mut nivel = vec![0usize; n];
         // Caminhos em sentidos opostos fariam as camadas crescer sem parar: o número de
         // voltas e a camada têm teto.
         for _ in 0..n {
             let mut mudou = false;
-            for caminho in &self.caminhos {
-                for par in caminho.windows(2) {
-                    let (a, b) = (par[0].grupo, par[1].grupo);
-                    if a != b && nivel[b] <= nivel[a] && nivel[a] + 1 < n {
-                        nivel[b] = nivel[a] + 1;
-                        mudou = true;
-                    }
+            for &(a, b) in &pares {
+                if a != b && nivel[b] <= nivel[a] && nivel[a] + 1 < n {
+                    nivel[b] = nivel[a] + 1;
+                    mudou = true;
                 }
             }
             if !mudou {
                 break;
             }
         }
+        // Com a junção, o trecho de um componente fica encostado em quem o recebe: cada
+        // grupo vai para a camada mais tardia que os grupos seguintes deixam.
+        if self.tem_juncao() {
+            for _ in 0..n {
+                let mut mudou = false;
+                for g in 0..n {
+                    let seguintes: Vec<usize> = pares
+                        .iter()
+                        .filter(|(a, b)| *a == g && *b != g)
+                        .map(|(_, b)| nivel[*b])
+                        .collect();
+                    // Sem ninguém depois, ou com um caminho no sentido contrário: fica.
+                    let Some(menor) = seguintes.iter().min() else {
+                        continue;
+                    };
+                    if *menor > nivel[g] + 1 {
+                        nivel[g] = menor - 1;
+                        mudou = true;
+                    }
+                }
+                if !mudou {
+                    break;
+                }
+            }
+        }
         nivel
     }
 
-    /// Quantas vezes, em média, uma peça que chega passa por cada passo do caminho do
-    /// fluxo: 1 numa linha sem desvios, mais com retrabalho, menos depois de um refugo.
-    pub fn visitas(&self, fluxo: usize) -> Vec<f64> {
-        let Some(caminho) = self.caminhos.get(fluxo) else {
+    /// Os tempos médios de um fluxo numa estação: um por trecho do fluxo que passa por ela
+    /// (com a montagem em paralelo, dois componentes podem usar a mesma estação), sem
+    /// repetir.
+    pub fn tempos_do_fluxo(&self, recurso: usize, fluxo: usize) -> Vec<f64> {
+        let mut v: Vec<f64> = Vec::new();
+        let Some(r) = self.linha.recursos.get(recurso) else {
+            return v;
+        };
+        for (t, trecho) in self.trechos.iter().enumerate() {
+            if trecho.fluxo == fluxo
+                && let Some(d) = r.tempos.get(t).and_then(|d| d.as_ref())
+            {
+                let m = d.mean();
+                if !v.iter().any(|x| (*x - m).abs() < 1e-12) {
+                    v.push(m);
+                }
+            }
+        }
+        v
+    }
+
+    /// Quantas vezes, em média, uma peça pedida ao trecho passa por cada passo dele: 1 numa
+    /// linha sem desvios, mais com retrabalho. No trecho do produto, menos depois de um
+    /// refugo; num trecho de componente, a peça refugada é reposta e a nova começa do
+    /// primeiro passo.
+    pub fn visitas(&self, trecho: usize) -> Vec<f64> {
+        let Some(t) = self.trechos.get(trecho) else {
             return Vec::new();
         };
+        let caminho = &t.passos;
+        let repoe = t.pai.is_some();
         let mut v = vec![0.0; caminho.len()];
         // As equações de tráfego, por repetição: converge porque de todo passo sai menos
-        // do que entra de volta (retrabalho abaixo de 1).
-        for _ in 0..400 {
+        // do que entra de volta (retrabalho e refugo abaixo de 1).
+        for _ in 0..2000 {
             let mut novo = vec![0.0; caminho.len()];
             for (i, x) in novo.iter_mut().enumerate() {
                 *x = if i == 0 {
@@ -195,12 +323,46 @@ impl Rede {
                     if p.retrabalho > 0.0 && p.volta == i {
                         *x += v[m] * p.retrabalho;
                     }
+                    if repoe && i == 0 {
+                        *x += v[m] * p.refugo;
+                    }
                 }
             }
             let erro: f64 = novo.iter().zip(&v).map(|(a, b)| (a - b).abs()).sum();
             v = novo;
             if erro < 1e-12 {
                 break;
+            }
+        }
+        v
+    }
+
+    /// Quantas vezes um trecho começa para cada unidade pedida a ele: 1, mais as peças
+    /// repostas depois de um refugo (só num trecho de componente).
+    pub fn comecos(&self, trecho: usize) -> f64 {
+        let Some(t) = self.trechos.get(trecho) else {
+            return 1.0;
+        };
+        if t.pai.is_none() {
+            return 1.0;
+        }
+        let repostas: f64 = t
+            .passos
+            .iter()
+            .zip(self.visitas(trecho))
+            .map(|(p, v)| v * p.refugo)
+            .sum();
+        1.0 + repostas
+    }
+
+    /// Quantas unidades de cada trecho são pedidas para um produto: a quantidade na
+    /// estrutura, vezes o que o pai pede, vezes quantas vezes o pai começa (cada começo do
+    /// pai consome um jogo de componentes).
+    pub fn vezes(&self) -> Vec<f64> {
+        let mut v = vec![1.0; self.trechos.len()];
+        for t in 0..self.trechos.len() {
+            if let Some(pai) = self.trechos[t].pai.filter(|p| *p < t) {
+                v[t] = self.trechos[t].quantidade as f64 * v[pai] * self.comecos(pai);
             }
         }
         v
@@ -223,40 +385,43 @@ impl Rede {
     }
 
     /// A carga estimada de cada estação (na ordem de [`Linha::recursos`]): o trabalho que
-    /// chega ao grupo dela, com as voltas do retrabalho, sobre o que as estações do grupo
-    /// dão conta juntas. Acima de 1, a fila cresce.
+    /// chega ao grupo dela, com as voltas do retrabalho e as quantidades da junção, sobre o
+    /// que as estações do grupo dão conta juntas. Acima de 1, a fila cresce.
     pub fn cargas(&self, intervalo: f64) -> Vec<f64> {
         let mut carga = vec![0.0; self.linha.recursos.len()];
         if !(intervalo.is_finite() && intervalo > 0.0) {
             return carga;
         }
         let partes = self.partes();
+        let vezes = self.vezes();
+        let visitas: Vec<Vec<f64>> = (0..self.trechos.len()).map(|t| self.visitas(t)).collect();
         for (g, grupo) in self.grupos.iter().enumerate() {
             let mut rho = 0.0;
-            for (k, caminho) in self.caminhos.iter().enumerate() {
-                let visitas = self.visitas(k);
-                let passagens: f64 = caminho
+            for (t, trecho) in self.trechos.iter().enumerate() {
+                let passagens: f64 = trecho
+                    .passos
                     .iter()
-                    .zip(&visitas)
+                    .zip(&visitas[t])
                     .filter(|(p, _)| p.grupo == g)
                     .map(|(_, v)| *v)
-                    .sum();
+                    .sum::<f64>()
+                    * vezes[t];
                 if passagens <= 0.0 {
                     continue;
                 }
-                // O que o grupo atende deste fluxo por unidade de tempo.
+                // O que o grupo atende deste trecho por unidade de tempo.
                 let mut vazao = 0.0;
                 let mut instantaneo = false;
                 for &e in &grupo.estacoes {
                     let r = &self.linha.recursos[e];
-                    match r.tempos[k].as_ref().map(Dist::mean) {
-                        Some(t) if t > 0.0 => vazao += r.capacidade.max(1) as f64 / t,
+                    match r.tempos[t].as_ref().map(Dist::mean) {
+                        Some(x) if x > 0.0 => vazao += r.capacidade.max(1) as f64 / x,
                         Some(_) => instantaneo = true,
                         None => {}
                     }
                 }
                 if !instantaneo && vazao > 0.0 {
-                    rho += partes[k] / intervalo * passagens / vazao;
+                    rho += partes[trecho.fluxo] / intervalo * passagens / vazao;
                 }
             }
             for &e in &grupo.estacoes {
@@ -265,6 +430,55 @@ impl Rede {
             }
         }
         carga
+    }
+
+    /// Dois trechos de componente que dão no mesmo: o mesmo item, na mesma quantidade,
+    /// pelos mesmos passos, com os mesmos tempos e os mesmos componentes.
+    fn iguais(&self, a: usize, b: usize) -> bool {
+        let (x, y) = (&self.trechos[a], &self.trechos[b]);
+        x.item == y.item
+            && x.quantidade == y.quantidade
+            && x.passos == y.passos
+            && self
+                .linha
+                .recursos
+                .iter()
+                .all(|r| r.tempos[a] == r.tempos[b])
+            && self.filhos_iguais(a, b)
+    }
+
+    fn filhos_iguais(&self, a: usize, b: usize) -> bool {
+        let (fa, fb) = (self.filhos(a), self.filhos(b));
+        fa.len() == fb.len() && fa.iter().zip(&fb).all(|(x, y)| self.iguais(*x, *y))
+    }
+
+    fn casar(&self, a: usize, b: usize, modelo: &mut [usize]) {
+        modelo[b] = a;
+        for (x, y) in self.filhos(a).into_iter().zip(self.filhos(b)) {
+            self.casar(x, y, modelo);
+        }
+    }
+
+    /// Para cada trecho, o trecho que dá nome aos nós da junção no modelo. Dois fluxos com
+    /// a mesma montagem (variantes que só mudam de cor ou de tempo no trecho do produto)
+    /// usam os mesmos separadores, combinadores e trechos de componente.
+    pub fn modelos(&self) -> Vec<usize> {
+        let mut modelo: Vec<usize> = (0..self.trechos.len()).collect();
+        let raizes = self.linha.fluxos.len().min(self.trechos.len());
+        for r in 0..raizes {
+            if self.filhos(r).is_empty() {
+                continue;
+            }
+            let antes = (0..r).find(|&a| {
+                modelo[a] == a
+                    && self.trechos[a].passos == self.trechos[r].passos
+                    && self.filhos_iguais(a, r)
+            });
+            if let Some(a) = antes {
+                self.casar(a, r, &mut modelo);
+            }
+        }
+        modelo
     }
 }
 
@@ -290,6 +504,9 @@ impl Mensagem {
         "sem_produto",
         "sem_recursos",
         "desvio_demais",
+        "quantidade_inteira",
+        "volta_outro_trecho",
+        "juncao_sem_tempos",
         "operacao_sem_recurso",
         "passa_duas_vezes",
         "tempo_invalido",
@@ -332,6 +549,15 @@ impl Mensagem {
             "sem_recursos" => "nenhuma operação com recurso: defina os roteiros antes de simular",
             "desvio_demais" => {
                 "{fluxo}: em {operacao}, o retrabalho e o refugo somam mais de 95 %; foram reduzidos para 95 %"
+            }
+            "quantidade_inteira" => {
+                "{fluxo}: {item} entra {quantidade} vezes na estrutura; a junção usa {usada}"
+            }
+            "volta_outro_trecho" => {
+                "{fluxo}: o retrabalho de {operacao} voltaria para a linha de outro componente; com a montagem em paralelo, ele refaz a própria operação"
+            }
+            "juncao_sem_tempos" => {
+                "com a montagem em paralelo, os tempos não são gravados num modelo que já existe: gere o modelo de novo"
             }
             "operacao_sem_recurso" => {
                 "{fluxo}: a operação {operacao} não tem recurso e fica de fora"
@@ -401,6 +627,49 @@ pub fn nome_de_rotulo(s: &str) -> String {
 /// Nome, variante, produto, demanda e cor de um fluxo, antes dos roteiros.
 type BaseFluxo = (String, Option<Id>, Id, f64, Option<String>);
 
+/// Um nó da árvore da montagem: o item, as operações do trecho dele e os componentes com
+/// roteiro, cada um com a quantidade.
+struct No {
+    item: Id,
+    ops: Vec<Operacao>,
+    filhos: Vec<(No, f64)>,
+}
+
+/// Um trecho antes dos passos.
+struct Proto {
+    fluxo: usize,
+    item: Id,
+    ops: Vec<Operacao>,
+    pai: Option<usize>,
+    quantidade: usize,
+}
+
+/// Os nós de apoio de um trecho no modelo com a montagem em paralelo.
+#[derive(Clone, Default)]
+struct Apoio {
+    /// Onde a peça de um trecho de componente entra (marca o rótulo da peça e as rotas).
+    entrada: Option<String>,
+    /// Onde a peça pronta espera pela junção.
+    pronto: Option<String>,
+    /// O separador que copia o pedido para cada componente, a fila do pedido e o
+    /// combinador que junta tudo (só num trecho que recebe componentes).
+    separar: Option<String>,
+    pedidos: Option<String>,
+    juntar: Option<String>,
+}
+
+/// Um nome que ainda não foi usado no modelo: `base`, ou `base (2)`, `base (3)`...
+fn nome_livre(base: String, usados: &mut BTreeSet<String>) -> String {
+    let mut nome = base.clone();
+    let mut n = 2;
+    while usados.contains(&nome) {
+        nome = format!("{base} ({n})");
+        n += 1;
+    }
+    usados.insert(nome.clone());
+    nome
+}
+
 impl Projeto {
     /// Os fluxos: cada variante, e cada item do tipo produto que não tem variante (um produto
     /// sem variante não some da linha porque outro produto ganhou as dele).
@@ -457,21 +726,121 @@ impl Projeto {
         self.rede().map(|r| r.linha)
     }
 
+    /// Se a montagem em paralelo está ligada na simulação deste projeto.
+    pub fn montagem_em_paralelo(&self) -> bool {
+        self.simulacao.as_ref().is_some_and(|c| c.juncao)
+    }
+
+    /// A rede que os roteiros pedem, com a montagem como está na simulação do projeto
+    /// (veja [`Projeto::rede_com`]).
+    pub fn rede(&self) -> Result<Rede, Erro> {
+        self.rede_com(self.montagem_em_paralelo())
+    }
+
+    /// A árvore da montagem de um item: o roteiro dele e os componentes que têm roteiro.
+    fn no_da_montagem(&self, item: Id, variante: Option<&Variante>, nivel: usize) -> No {
+        let ops: Vec<Operacao> = self.roteiro(item).into_iter().cloned().collect();
+        let mut filhos: Vec<(No, f64)> = Vec::new();
+        // Proteção contra um ciclo feito à mão no arquivo.
+        if nivel <= 64 {
+            for c in self.componentes_em(item, variante) {
+                let sub = self.no_da_montagem(c.item, variante, nivel + 1);
+                if sub.ops.is_empty() {
+                    // Um item sem roteiro só agrupa: os componentes dele sobem.
+                    filhos.extend(sub.filhos.into_iter().map(|(n, q)| (n, q * c.quantidade)));
+                } else {
+                    filhos.push((sub, c.quantidade));
+                }
+            }
+        }
+        // Um componente só, uma unidade: é a mesma peça que segue, sem junção.
+        if filhos.len() == 1 && (filhos[0].1 - 1.0).abs() < 1e-9 {
+            let (filho, _) = filhos.remove(0);
+            let mut juntas = filho.ops;
+            juntas.extend(ops);
+            return No {
+                item,
+                ops: juntas,
+                filhos: filho.filhos,
+            };
+        }
+        No { item, ops, filhos }
+    }
+
     /// A rede que os roteiros pedem: cada fluxo segue o roteiro dele, de grupo em grupo
     /// (uma fila e as estações em paralelo que ela alimenta), com o retrabalho e o refugo
     /// de cada passo.
-    pub fn rede(&self) -> Result<Rede, Erro> {
+    ///
+    /// Com `juncao`, a montagem é em paralelo: cada componente com roteiro tem o trecho
+    /// dele, e os trechos se juntam antes do primeiro passo do item que os recebe. Sem ela,
+    /// cada fluxo tem um trecho só, com os componentes um depois do outro.
+    pub fn rede_com(&self, juncao: bool) -> Result<Rede, Erro> {
         let fluxos = self.fluxos();
         if fluxos.is_empty() {
             return Err(Erro::Exportacao(Mensagem::nova("sem_produto", &[])));
         }
         let mut avisos = Vec::new();
+        let nome_do_item = |id: Id| self.item(id).map_or(String::new(), |i| i.nome.clone());
+        // Os trechos, antes dos passos: primeiro o de cada fluxo, depois os componentes.
+        let mut protos: Vec<Proto> = fluxos
+            .iter()
+            .enumerate()
+            .map(|(k, f)| Proto {
+                fluxo: k,
+                item: f.produto,
+                ops: f.operacoes.clone(),
+                pai: None,
+                quantidade: 1,
+            })
+            .collect();
+        if juncao {
+            for (k, f) in fluxos.iter().enumerate() {
+                let variante = f.variante.and_then(|v| self.variante(v));
+                let no = self.no_da_montagem(f.produto, variante, 0);
+                protos[k].ops = no.ops;
+                // Os componentes, em profundidade: cada um depois do pai.
+                let mut pilha: Vec<(No, f64, usize)> = no
+                    .filhos
+                    .into_iter()
+                    .rev()
+                    .map(|(n, q)| (n, q, k))
+                    .collect();
+                while let Some((no, q, pai)) = pilha.pop() {
+                    let usada = if q.is_finite() {
+                        q.round().clamp(1.0, 500.0) as usize
+                    } else {
+                        1
+                    };
+                    if (q - usada as f64).abs() > 1e-9 {
+                        avisos.push(Mensagem::nova(
+                            "quantidade_inteira",
+                            &[
+                                ("fluxo", &f.nome),
+                                ("item", &nome_do_item(no.item)),
+                                ("quantidade", &format!("{q}")),
+                                ("usada", &usada.to_string()),
+                            ],
+                        ));
+                    }
+                    protos.push(Proto {
+                        fluxo: k,
+                        item: no.item,
+                        ops: no.ops,
+                        pai: Some(pai),
+                        quantidade: usada,
+                    });
+                    let este = protos.len() - 1;
+                    pilha.extend(no.filhos.into_iter().rev().map(|(n, q)| (n, q, este)));
+                }
+            }
+        }
         let mut recursos: Vec<Recurso> = Vec::new();
         let mut grupos: Vec<Grupo> = Vec::new();
         let mut caminhos: Vec<Vec<Passo>> = Vec::new();
-        for (k, f) in fluxos.iter().enumerate() {
+        for (t, proto) in protos.iter().enumerate() {
+            let f = &fluxos[proto.fluxo];
             let mut caminho: Vec<Passo> = Vec::new();
-            for op in &f.operacoes {
+            for op in &proto.ops {
                 let principal = op.recurso.trim();
                 if principal.is_empty() {
                     avisos.push(Mensagem::nova(
@@ -489,12 +858,12 @@ impl Projeto {
                         estacoes.push((nome, par.capacidade, &par.tempo));
                     }
                 }
-                // Um fluxo passa uma vez só por cada estação: a rota de saída é por tipo de
-                // item e não sabe de que passagem se trata.
+                // Um trecho passa uma vez só por cada estação: a rota de saída é da peça e
+                // não sabe de que passagem se trata.
                 let repetida = estacoes.iter().find(|(n, _, _)| {
                     recursos
                         .iter()
-                        .any(|r| r.nome == *n && r.tempos[k].is_some())
+                        .any(|r| r.nome == *n && r.tempos[t].is_some())
                 });
                 if let Some((nome, _, _)) = repetida {
                     avisos.push(Mensagem::nova(
@@ -512,7 +881,7 @@ impl Projeto {
                                 nome: nome.to_string(),
                                 capacidade: 1,
                                 setup: None,
-                                tempos: vec![None; fluxos.len()],
+                                tempos: vec![None; protos.len()],
                                 operacoes: Vec::new(),
                             });
                             recursos.len() - 1
@@ -526,7 +895,7 @@ impl Projeto {
                     if !r.operacoes.contains(&op.id) {
                         r.operacoes.push(op.id);
                     }
-                    r.tempos[k] = Some((*tempo).clone());
+                    r.tempos[t] = Some((*tempo).clone());
                     indices.push(i);
                 }
                 // O grupo é o conjunto das estações (a ordem em que foram escritas não muda
@@ -582,12 +951,27 @@ impl Projeto {
                 });
             }
             // Para onde o retrabalho de cada passo volta: a operação pedida, se ela vem
-            // antes no caminho deste fluxo; senão, o próprio passo.
+            // antes no mesmo trecho; senão, o próprio passo.
             for i in 0..caminho.len() {
-                let alvo = self
+                let pedida = self
                     .operacao(caminho[i].operacao)
-                    .and_then(|o| o.volta_para)
-                    .and_then(|v| caminho[..i].iter().position(|p| p.operacao == v));
+                    .and_then(|o| o.volta_para.map(|v| (v, o.nome.as_str())));
+                let alvo =
+                    pedida.and_then(|(v, _)| caminho[..i].iter().position(|p| p.operacao == v));
+                // Com a junção, a operação pedida pode estar no trecho de outro componente:
+                // a peça já montada não volta para lá.
+                if alvo.is_none()
+                    && caminho[i].retrabalho > 0.0
+                    && let Some((v, nome)) = pedida
+                    && protos.iter().enumerate().any(|(u, outro)| {
+                        u != t && outro.fluxo == proto.fluxo && outro.ops.iter().any(|o| o.id == v)
+                    })
+                {
+                    avisos.push(Mensagem::nova(
+                        "volta_outro_trecho",
+                        &[("fluxo", &f.nome), ("operacao", nome)],
+                    ));
+                }
                 caminho[i].volta = alvo.unwrap_or(i);
             }
             caminhos.push(caminho);
@@ -605,6 +989,18 @@ impl Projeto {
                 }
             }
         }
+        let trechos = protos
+            .into_iter()
+            .zip(caminhos)
+            .map(|(proto, passos)| Trecho {
+                fluxo: proto.fluxo,
+                item: proto.item,
+                nome: nome_do_item(proto.item),
+                passos,
+                pai: proto.pai,
+                quantidade: proto.quantidade,
+            })
+            .collect();
         Ok(Rede {
             linha: Linha {
                 fluxos,
@@ -612,7 +1008,7 @@ impl Projeto {
                 avisos,
             },
             grupos,
-            caminhos,
+            trechos,
         })
     }
 
@@ -659,9 +1055,10 @@ impl Projeto {
     }
 
     /// O modelo do UTSim gerado a partir do produto: a rede dos roteiros, com uma fila por
-    /// grupo de estações, a rota de cada variante e os desvios de retrabalho e de refugo.
+    /// grupo de estações, a rota de cada variante, os desvios de retrabalho e de refugo e,
+    /// com a montagem em paralelo, os separadores e os combinadores da junção.
     pub fn gerar_modelo(&self, cfg: &Config) -> Result<(Model, Vec<Mensagem>), Erro> {
-        let rede = self.rede()?;
+        let rede = self.rede_com(cfg.juncao)?;
         let Linha {
             fluxos,
             recursos,
@@ -673,7 +1070,7 @@ impl Projeto {
         let dist = |d: &Dist| serde_json::to_value(d).expect("a distribuição vira JSON");
         let varios = fluxos.len() > 1;
         for r in &recursos {
-            if [CHEGADA, SAIDA, REFUGO].contains(&r.nome.as_str())
+            if [CHEGADA, SAIDA, REFUGO, REFUGO_DE_PECAS].contains(&r.nome.as_str())
                 || r.nome.starts_with("Fila ")
                 || r.nome.starts_with("Desvio ")
             {
@@ -698,15 +1095,84 @@ impl Projeto {
             }
             nomes_tipos.push(n);
         }
-        // Os rótulos de rota de cada tipo: em cada nó de onde os fluxos saem para lugares
-        // diferentes, o rótulo `rota_<nó>` do tipo diz a porta dele.
+        let trechos = &rede.trechos;
+        let juncao = rede.tem_juncao();
+        // O trecho que dá nome aos nós de apoio de cada um, e os componentes de cada trecho.
+        let modelos = rede.modelos();
+        let filhos: Vec<Vec<usize>> = (0..trechos.len()).map(|t| rede.filhos(t)).collect();
+        // O número da peça de cada trecho: o do tipo de item no trecho do produto; nos
+        // componentes, um número próprio, que a entrada do trecho grava no rótulo.
+        let codigo = |t: usize| {
+            if t < fluxos.len() {
+                (t + 1) as f64
+            } else {
+                (modelos[t] + 1) as f64
+            }
+        };
+        // Os nós de apoio da junção, com nomes que não repetem os dos recursos e das filas.
+        let mut usados: BTreeSet<String> = [CHEGADA, SAIDA, REFUGO, REFUGO_DE_PECAS]
+            .iter()
+            .map(|n| n.to_string())
+            .chain(recursos.iter().map(|r| r.nome.clone()))
+            .chain(rede.grupos.iter().map(|g| g.fila.clone()))
+            .collect();
+        let mut apoio: Vec<Apoio> = vec![Apoio::default(); trechos.len()];
+        for (t, trecho) in trechos.iter().enumerate() {
+            if modelos[t] != t {
+                continue;
+            }
+            let nome = if trecho.nome.trim().is_empty() {
+                format!("#{}", trecho.item)
+            } else {
+                trecho.nome.trim().to_string()
+            };
+            if trecho.pai.is_some() {
+                apoio[t].entrada = Some(nome_livre(format!("Entrada {nome}"), &mut usados));
+                apoio[t].pronto = Some(nome_livre(format!("Pronto {nome}"), &mut usados));
+            }
+            if !filhos[t].is_empty() {
+                apoio[t].separar = Some(nome_livre(format!("Separar {nome}"), &mut usados));
+                apoio[t].pedidos = Some(nome_livre(format!("Pedidos {nome}"), &mut usados));
+                apoio[t].juntar = Some(nome_livre(format!("Juntar {nome}"), &mut usados));
+            }
+        }
+        let entrada = |g: usize| rede.grupos[g].fila.clone();
+        // Para onde a peça vai ao sair do último passo do trecho.
+        let saida_de = |t: usize| match &apoio[modelos[t]].pronto {
+            Some(pronto) if trechos[t].pai.is_some() => pronto.clone(),
+            _ => SAIDA.to_string(),
+        };
+        // Onde o trabalho do trecho começa (depois da junção, se houver).
+        let inicio_de = |t: usize| {
+            trechos[t]
+                .passos
+                .first()
+                .map_or_else(|| saida_de(t), |p| entrada(p.grupo))
+        };
+        // Onde uma peça reposta entra: de novo na junção, se o trecho tem componentes.
+        let recomeco_de = |t: usize| {
+            apoio[modelos[t]]
+                .separar
+                .clone()
+                .unwrap_or_else(|| inicio_de(t))
+        };
+        // Onde a peça pedida ao trecho entra.
+        let entrada_de = |t: usize| {
+            apoio[modelos[t]]
+                .entrada
+                .clone()
+                .unwrap_or_else(|| recomeco_de(t))
+        };
+        // Os rótulos de rota: em cada nó de onde as peças saem para lugares diferentes, o
+        // rótulo `rota_<nó>` diz a porta. No trecho do produto, ele é do tipo de item; num
+        // trecho de componente, a entrada do trecho grava na peça.
         let mut rotas: Vec<serde_json::Map<String, Value>> =
             vec![serde_json::Map::new(); fluxos.len()];
-        let entrada = |g: usize| rede.grupos[g].fila.clone();
+        let mut rotas_do_trecho: Vec<Vec<(String, usize)>> = vec![Vec::new(); trechos.len()];
         let mut objetos: Vec<Value> = Vec::new();
         let mut ligacoes: Vec<Value> = Vec::new();
 
-        // A chegada: cada fluxo vai para a fila do primeiro passo dele.
+        // A chegada: cada fluxo vai para onde o trecho do produto dele começa.
         let mut chegada = json!({ "interarrival": dist(&Dist::Exp { mean: cfg.intervalo }) });
         if varios {
             if fluxos.iter().all(|f| f.demanda <= 0.0) {
@@ -723,10 +1189,8 @@ impl Projeto {
         }
         let mut destinos: Vec<String> = Vec::new();
         let mut porta_do_fluxo: Vec<usize> = Vec::new();
-        for caminho in &rede.caminhos {
-            let d = caminho
-                .first()
-                .map_or(SAIDA.to_string(), |p| entrada(p.grupo));
+        for k in 0..fluxos.len() {
+            let d = entrada_de(k);
             let porta = destinos.iter().position(|x| *x == d).unwrap_or_else(|| {
                 destinos.push(d);
                 destinos.len() - 1
@@ -749,18 +1213,25 @@ impl Projeto {
             ligacoes.push(json!([CHEGADA, d]));
         }
 
-        // Cada grupo: a fila e as estações. A saída é de cada estação: os fluxos que passam
-        // por ela seguem direto para o passo seguinte, ou por um desvio (retrabalho, refugo).
+        // Onde cada grupo fica no leiaute.
         let niveis = rede.niveis();
         let mut faixa_do_nivel: Vec<f64> = vec![0.0; niveis.iter().max().map_or(0, |m| m + 1)];
+        let mut lugar: Vec<(f64, f64)> = Vec::new();
+        for (g, grupo) in rede.grupos.iter().enumerate() {
+            lugar.push((4.0 + 8.0 * niveis[g] as f64, faixa_do_nivel[niveis[g]]));
+            faixa_do_nivel[niveis[g]] += 4.0 * grupo.estacoes.len() as f64;
+        }
+        let x_da_saida = 8.0 * faixa_do_nivel.len() as f64 + 4.0;
+
+        // Cada grupo: a fila e as estações. A saída é de cada estação: as peças que passam
+        // por ela seguem direto para o passo seguinte, ou por um desvio (retrabalho, refugo).
         let mut tem_refugo = false;
+        let mut tem_refugo_de_pecas = false;
         // Os desvios já criados: o mesmo destino com as mesmas frações usa o mesmo nó.
         let mut desvios: Vec<(SaidaDoGrupo, String)> = Vec::new();
         let mut postas: Vec<usize> = Vec::new();
         for (g, grupo) in rede.grupos.iter().enumerate() {
-            let x = 4.0 + 8.0 * niveis[g] as f64;
-            let y = faixa_do_nivel[niveis[g]];
-            faixa_do_nivel[niveis[g]] += 4.0 * grupo.estacoes.len() as f64;
+            let (x, y) = lugar[g];
             objetos.push(json!({
                 "name": grupo.fila,
                 "kind": { "Queue": {} },
@@ -774,10 +1245,11 @@ impl Projeto {
                     continue;
                 }
                 postas.push(e);
-                // Para onde cada fluxo vai ao sair desta estação.
+                // Para onde a peça de cada trecho vai ao sair desta estação.
                 let mut saidas: Vec<SaidaDoGrupo> = Vec::new();
-                let mut porta: Vec<Option<usize>> = vec![None; fluxos.len()];
-                for (k, caminho) in rede.caminhos.iter().enumerate() {
+                let mut porta: Vec<Option<usize>> = vec![None; trechos.len()];
+                for (t, trecho) in trechos.iter().enumerate() {
+                    let caminho = &trecho.passos;
                     let Some(i) = caminho
                         .iter()
                         .position(|p| rede.grupos[p.grupo].estacoes.contains(&e))
@@ -788,16 +1260,17 @@ impl Projeto {
                     let saida = SaidaDoGrupo {
                         segue: caminho
                             .get(i + 1)
-                            .map_or(SAIDA.to_string(), |p| entrada(p.grupo)),
+                            .map_or_else(|| saida_de(t), |p| entrada(p.grupo)),
                         retrabalho: passo.retrabalho,
                         volta: entrada(caminho[passo.volta].grupo),
                         refugo: passo.refugo,
+                        repor: (passo.refugo > 0.0 && trecho.pai.is_some()).then(|| recomeco_de(t)),
                     };
                     let n = saidas.iter().position(|x| *x == saida).unwrap_or_else(|| {
                         saidas.push(saida);
                         saidas.len() - 1
                     });
-                    porta[k] = Some(n);
+                    porta[t] = Some(n);
                 }
                 // Os desvios viram filas de passagem com saída por pesos.
                 let mut alvos: Vec<String> = Vec::new();
@@ -826,8 +1299,29 @@ impl Projeto {
                     }
                     if saida.refugo > 0.0 {
                         pesos.push(saida.refugo);
-                        ligacoes.push(json!([nome, REFUGO]));
-                        tem_refugo = true;
+                        match &saida.repor {
+                            None => {
+                                ligacoes.push(json!([nome, REFUGO]));
+                                tem_refugo = true;
+                            }
+                            // A peça refugada sai e uma cópia dela recomeça o trecho.
+                            Some(recomeco) => {
+                                let repor = nome_livre(format!("Repor {}", r.nome), &mut usados);
+                                ligacoes.push(json!([nome, repor]));
+                                ligacoes.push(json!([repor, REFUGO_DE_PECAS]));
+                                ligacoes.push(json!([repor, recomeco]));
+                                novos.push(json!({
+                                    "name": repor,
+                                    "kind": { "Separator": {
+                                        "mode": { "Split": 2 },
+                                        "process": dist(&Dist::Const(0.0)),
+                                    } },
+                                    "output": "RoundRobin",
+                                    "position": [x + 6.0, y + 4.0 * pos as f64 + 1.5, 0.0],
+                                }));
+                                tem_refugo_de_pecas = true;
+                            }
+                        }
                     }
                     novos.push(json!({
                         "name": nome,
@@ -838,13 +1332,19 @@ impl Projeto {
                     desvios.push((saida.clone(), nome.clone()));
                     alvos.push(nome);
                 }
-                let primeiro = r
-                    .tempos
-                    .iter()
-                    .flatten()
-                    .next()
-                    .cloned()
-                    .unwrap_or(Dist::Const(0.0));
+                // Os tempos: um por peça que passa aqui (os trechos que dão no mesmo têm o
+                // mesmo número de peça).
+                let mut tempos: Vec<(f64, &Dist)> = Vec::new();
+                for (t, d) in r.tempos.iter().enumerate() {
+                    if let Some(d) = d
+                        && !tempos.iter().any(|(c, _)| *c == codigo(t))
+                    {
+                        tempos.push((codigo(t), d));
+                    }
+                }
+                let primeiro = tempos
+                    .first()
+                    .map_or(Dist::Const(0.0), |(_, d)| (*d).clone());
                 let mut proc = json!({
                     "capacity": r.capacidade,
                     "process": dist(&primeiro),
@@ -852,30 +1352,33 @@ impl Projeto {
                 if let Some(s) = &r.setup {
                     proc["setup"] = dist(s);
                 }
-                if varios {
-                    // Só os tipos que passam por aqui: os outros nunca chegam.
-                    let tempos: Vec<Value> = r
-                        .tempos
+                // Só as peças que passam por aqui: as outras nunca chegam.
+                if (juncao && tempos.len() > 1) || (!juncao && varios) {
+                    let linhas: Vec<Value> = tempos
                         .iter()
-                        .enumerate()
-                        .filter_map(|(k, d)| {
-                            d.as_ref()
-                                .map(|d| json!({ "value": (k + 1) as f64, "time": dist(d) }))
-                        })
+                        .map(|(c, d)| json!({ "value": c, "time": dist(d) }))
                         .collect();
-                    proc["recipe"] = json!({ "label": ITEM_TYPE_LABEL, "times": tempos });
+                    let rotulo = if juncao {
+                        ROTULO_DA_PECA
+                    } else {
+                        ITEM_TYPE_LABEL
+                    };
+                    proc["recipe"] = json!({ "label": rotulo, "times": linhas });
                 }
                 let mut obj = json!({
                     "name": r.nome,
                     "kind": { "Processor": proc },
                     "position": [x + 4.0, y + 4.0 * pos as f64, 0.0],
                 });
-                // Destinos diferentes: o rótulo de rota da estação diz a porta de cada tipo.
+                // Destinos diferentes: o rótulo de rota da estação diz a porta de cada peça.
                 if alvos.len() > 1 {
                     let rotulo = format!("rota_{}", e + 1);
-                    for (k, p) in porta.iter().enumerate() {
-                        if let Some(p) = p {
-                            rotas[k].insert(rotulo.clone(), json!((p + 1) as f64));
+                    for (t, p) in porta.iter().enumerate() {
+                        let Some(p) = p else { continue };
+                        if t < fluxos.len() {
+                            rotas[t].insert(rotulo.clone(), json!((p + 1) as f64));
+                        } else if modelos[t] == t {
+                            rotas_do_trecho[t].push((rotulo.clone(), p + 1));
                         }
                     }
                     obj["output"] = json!({ "ByLabel": rotulo });
@@ -891,19 +1394,122 @@ impl Projeto {
                 objetos.extend(novos);
             }
         }
-        let x = 8.0 * faixa_do_nivel.len() as f64 + 4.0;
-        objetos.push(json!({ "name": SAIDA, "kind": "Sink", "position": [x, 0.0, 0.0] }));
+
+        // A junção. Em cada trecho que recebe componentes: o separador copia o pedido (o
+        // original espera na fila dos pedidos; cada cópia vai para a entrada de um
+        // componente) e o combinador junta o pedido com as peças prontas, nas quantidades
+        // da estrutura, antes do primeiro passo. Em cada trecho de componente: a entrada
+        // marca a peça (e faz as cópias, se entram várias) e a fila das prontas guarda as
+        // que esperam pelas outras.
+        let ancora = |t: usize| {
+            trechos[t]
+                .passos
+                .first()
+                .map_or((x_da_saida, 0.0), |p| lugar[p.grupo])
+        };
+        for (t, trecho) in trechos.iter().enumerate() {
+            if modelos[t] != t {
+                continue;
+            }
+            let (x, y) = ancora(t);
+            if let (Some(entrada), Some(pronto)) = (&apoio[t].entrada, &apoio[t].pronto) {
+                let mut script = format!("item.{ROTULO_DA_PECA} = {:.1};", codigo(t));
+                for (rotulo, porta) in &rotas_do_trecho[t] {
+                    script.push_str(&format!(" item.{rotulo} = {porta}.0;"));
+                }
+                let kind = if trecho.quantidade > 1 {
+                    json!({ "Separator": {
+                        "mode": { "Split": trecho.quantidade },
+                        "process": dist(&Dist::Const(0.0)),
+                    } })
+                } else {
+                    json!({ "Queue": {} })
+                };
+                objetos.push(json!({
+                    "name": entrada,
+                    "kind": kind,
+                    "on_entry": script,
+                    "position": [x - 2.0, y + 1.5, 0.0],
+                }));
+                ligacoes.push(json!([entrada, recomeco_de(t)]));
+                let (px, py) = trecho.pai.map_or((x_da_saida, 0.0), ancora);
+                let ordem = trecho
+                    .pai
+                    .and_then(|pai| filhos[pai].iter().position(|c| *c == t))
+                    .unwrap_or(0);
+                objetos.push(json!({
+                    "name": pronto,
+                    "kind": { "Queue": {} },
+                    "position": [px - 3.0, py + 1.5 * (ordem as f64 + 1.0), 0.0],
+                }));
+            }
+            if let (Some(separar), Some(pedidos), Some(juntar)) =
+                (&apoio[t].separar, &apoio[t].pedidos, &apoio[t].juntar)
+            {
+                objetos.push(json!({
+                    "name": separar,
+                    "kind": { "Separator": {
+                        "mode": { "Split": filhos[t].len() + 1 },
+                        "process": dist(&Dist::Const(0.0)),
+                    } },
+                    "output": "RoundRobin",
+                    "position": [2.0, y - 3.0, 0.0],
+                }));
+                objetos.push(json!({
+                    "name": pedidos,
+                    "kind": { "Queue": {} },
+                    "position": [x - 3.0, y - 3.0, 0.0],
+                }));
+                let quantidades: Vec<usize> =
+                    filhos[t].iter().map(|c| trechos[*c].quantidade).collect();
+                objetos.push(json!({
+                    "name": juntar,
+                    "kind": { "Combiner": {
+                        "components": quantidades,
+                        "mode": "Join",
+                        "process": dist(&Dist::Const(0.0)),
+                    } },
+                    "position": [x - 1.5, y - 1.5, 0.0],
+                }));
+                // A ordem das ligações é a das portas: no separador, o pedido primeiro e
+                // depois um componente por porta; no combinador, igual.
+                ligacoes.push(json!([separar, pedidos]));
+                for c in &filhos[t] {
+                    ligacoes.push(json!([separar, entrada_de(*c)]));
+                }
+                ligacoes.push(json!([pedidos, juntar]));
+                for c in &filhos[t] {
+                    ligacoes.push(json!([saida_de(*c), juntar]));
+                }
+                ligacoes.push(json!([juntar, inicio_de(t)]));
+            }
+        }
+
+        objetos.push(json!({ "name": SAIDA, "kind": "Sink", "position": [x_da_saida, 0.0, 0.0] }));
         if tem_refugo {
-            objetos.push(json!({ "name": REFUGO, "kind": "Sink", "position": [x, -4.0, 0.0] }));
+            objetos.push(
+                json!({ "name": REFUGO, "kind": "Sink", "position": [x_da_saida, -4.0, 0.0] }),
+            );
+        }
+        if tem_refugo_de_pecas {
+            objetos.push(json!({
+                "name": REFUGO_DE_PECAS,
+                "kind": "Sink",
+                "position": [x_da_saida, -8.0, 0.0],
+            }));
         }
         let tipos: Vec<Value> = fluxos
             .iter()
             .zip(&nomes_tipos)
             .zip(rotas)
-            .map(|((f, n), rota)| {
+            .enumerate()
+            .map(|(k, ((f, n), mut rota))| {
                 let mut t = json!({ "name": n });
                 if let Some(c) = &f.cor {
                     t["color"] = json!(c);
+                }
+                if juncao {
+                    rota.insert(ROTULO_DA_PECA.into(), json!((k + 1) as f64));
                 }
                 if !rota.is_empty() {
                     t["labels"] = Value::Object(rota);
@@ -937,12 +1543,19 @@ impl Projeto {
     /// modelo que já existe, casando cada recurso com o processador de mesmo nome. O resto do
     /// modelo (leiaute, ligações, equipes) fica como está. Devolve os avisos.
     pub fn atualizar_modelo(&self, modelo: &mut Model) -> Result<Vec<Mensagem>, Erro> {
+        let rede = self.rede()?;
+        let juncao = rede.tem_juncao();
         let Linha {
             fluxos,
             recursos,
             mut avisos,
-        } = self.linha()?;
+        } = rede.linha;
         let varios = fluxos.len() > 1;
+        // Com a montagem em paralelo, o tempo é da peça de cada trecho, que só o modelo
+        // gerado de novo sabe marcar: os tempos do modelo ficam como estão.
+        if juncao {
+            avisos.push(Mensagem::nova("juncao_sem_tempos", &[]));
+        }
         // Os tipos de item: os que faltam entram no fim; o número de cada fluxo é a posição
         // do tipo dele no modelo.
         let mut numero = Vec::new();
@@ -986,21 +1599,23 @@ impl Projeto {
             if r.setup.is_some() {
                 *setup = r.setup.clone();
             }
-            if let Some(d) = r.tempos.iter().flatten().next() {
-                *process = d.clone();
+            if !juncao {
+                if let Some(d) = r.tempos.iter().flatten().next() {
+                    *process = d.clone();
+                }
+                *recipe = varios.then(|| Recipe {
+                    label: ITEM_TYPE_LABEL.to_string(),
+                    times: r
+                        .tempos
+                        .iter()
+                        .zip(&numero)
+                        .map(|(d, n)| RecipeTime {
+                            value: *n,
+                            time: d.clone().unwrap_or(Dist::Const(0.0)),
+                        })
+                        .collect(),
+                });
             }
-            *recipe = varios.then(|| Recipe {
-                label: ITEM_TYPE_LABEL.to_string(),
-                times: r
-                    .tempos
-                    .iter()
-                    .zip(&numero)
-                    .map(|(d, n)| RecipeTime {
-                        value: *n,
-                        time: d.clone().unwrap_or(Dist::Const(0.0)),
-                    })
-                    .collect(),
-            });
             if !carac.is_empty() {
                 let q = obj
                     .quality

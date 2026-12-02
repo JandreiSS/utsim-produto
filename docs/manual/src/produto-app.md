@@ -287,8 +287,8 @@ Abaixo do resultado fica a tabela com o tempo médio de cada variante em cada re
 
 - **Gerar modelo** grava um `.ron` novo: uma chegada com a mistura das variantes, uma fila
   por posto (ou por grupo de estações em paralelo), um processador por recurso, a rota de
-  cada variante, os desvios de retrabalho e de refugo, os tempos, os setups e as
-  características nos nós, com LIE e LSE. O UTSim abre esse arquivo como qualquer modelo, e o UTSim Qualidade lê
+  cada variante, os desvios de retrabalho e de refugo, as junções da montagem em
+  paralelo, os tempos, os setups e as características nos nós, com LIE e LSE. O UTSim abre esse arquivo como qualquer modelo, e o UTSim Qualidade lê
   as características do nó.
 - **Atualizar modelo** grava os tempos, as capacidades, os setups e as características num
   modelo que já existe, nos processadores com o mesmo nome do recurso. O leiaute, as ligações
@@ -318,9 +318,52 @@ vai num rótulo do tipo de item, e cada desvio de retrabalho ou refugo é uma fi
 chamada "Desvio" mais o nome do posto.
 
 Uma variante que passa duas vezes pela mesma estação conta só a primeira operação (o app
-avisa). A montagem ainda recebe os componentes um depois do outro, na mesma peça que anda
-pela linha: os componentes feitos ao mesmo tempo, em sublinhas que se juntam na montagem,
-ficam para uma próxima versão.
+avisa).
+
+### Montagem em paralelo
+
+Quando o produto recebe mais de um componente com roteiro, ou mais de uma unidade de um
+deles, a tela pergunta como **os componentes são feitos**:
+
+- **um depois do outro** (como sempre foi): a mesma peça passa pelo roteiro de cada
+  componente e depois pelo do produto. Duas rodas contam como uma passagem só pelo posto
+  das rodas;
+- **ao mesmo tempo, e se juntam na montagem**: cada componente com roteiro tem a linha
+  dele, que começa quando o pedido chega. As peças prontas esperam umas pelas outras e se
+  juntam, nas quantidades da estrutura, antes da primeira operação do item que as recebe.
+  Duas rodas por bicicleta são duas passagens pelo posto das rodas.
+
+No desenho, o losango marca a junção, a seta que chega a ele diz quantas unidades entram
+("× 2") e embaixo do posto vem o que se junta ali. A linha de um componente começa na
+chegada ou, quando fica mais adiante no desenho, num círculo pequeno no canto da caixa.
+
+O que muda com a montagem em paralelo:
+
+- uma submontagem (um componente que tem componentes) tem a junção dela, antes da junção
+  do produto;
+- um componente só, em uma unidade, não pede junção: é a mesma peça que segue;
+- um item sem roteiro só agrupa: os componentes dele entram direto em quem recebe o item,
+  com a quantidade multiplicada;
+- duas linhas de componente podem usar a mesma estação (a cabine que pinta o quadro e as
+  rodas), cada uma com o tempo dela;
+- o **refugo** num componente não perde o produto: a peça refugada sai e outra entra no
+  lugar, no começo da linha do componente (uma submontagem reposta pede os componentes
+  dela de novo). O resultado mostra as **peças repostas por corrida**. No trecho do
+  produto, o refugo continua sendo a peça que sai da linha;
+- o **retrabalho** só volta para uma operação da mesma linha de componente; se a operação
+  pedida ficou na linha de outro, ele refaz a própria operação (o app avisa);
+- uma quantidade quebrada na estrutura (2,5) vira inteira na junção (o app avisa).
+
+No modelo gerado, cada junção é um separador (copia o pedido para cada componente), uma
+fila de pedidos, uma fila de peças prontas por componente e um combinador com as
+quantidades. A entrada da linha de cada componente grava na peça o rótulo `peca` (de que
+linha ela é) e as rotas dela. Variantes com a mesma montagem usam a mesma junção. A escolha
+fica gravada no estudo ou no projeto e vale para a tela, a simulação, o modelo gerado e o
+relatório.
+
+Atualizar um modelo **que já existe** com a montagem em paralelo ligada grava as
+capacidades, os setups e as características, mas não os tempos (o app avisa): gere o modelo
+de novo.
 
 No estado vazio da tela, **Ver um exemplo** abre a bicicleta (em série) e **Exemplo com
 desvios** abre uma cadeira com duas soldas em paralelo, uma variante que desvia pela injetora

@@ -20,6 +20,12 @@ As mudanças deste repositório ficam registradas aqui. O histórico de antes da
 - **Simular agora.** A tela "Para a simulação" roda a linha ali mesmo, com o motor do UTSim e os parâmetros da corrida, sem gravar arquivo: mostra quantos saíram, a cadência, o tempo de atravessamento, o gargalo medido e, por recurso, ocupação, fila e espera (e, com variantes, o que saiu de cada uma). O desenho da linha passa a mostrar a ocupação medida, o resultado fica guardado no projeto e avisa quando os roteiros ou a corrida mudam depois dele. Uma linha que não dá conta da chegada ganha um aviso que diz o que mexer.
 - **Relatório de cada ferramenta** em HTML e PDF, pelo botão "Relatório" na barra de baixo: requisitos com a rastreabilidade, casa da qualidade (matriz, importância, telhado e avaliação), fases, estrutura com a explosão por produto e variante, roteiros com as características e a linha com o resultado da simulação. Sai na pasta `relatorios` ao lado do projeto ou do estudo, e um clique mostra o arquivo.
 
+- **Montagem em paralelo.** Em "Para a simulação", quando o produto recebe mais de um componente com roteiro (ou mais de uma unidade de um deles), dá para escolher como os componentes são feitos: um depois do outro, como sempre foi, ou ao mesmo tempo, cada um na linha dele, juntando-se nas quantidades da estrutura antes da primeira operação do item que os recebe.
+  - Submontagens têm a junção delas; um componente só, em uma unidade, segue na mesma peça; um item sem roteiro só agrupa.
+  - Duas linhas de componente podem usar a mesma estação, cada uma com o tempo dela.
+  - O refugo num componente não perde o produto: a peça é reposta, e o resultado mostra as peças repostas por corrida.
+  - O desenho marca a junção com um losango, a quantidade na seta e o que se junta embaixo do posto; a carga estimada conta as quantidades e as reposições; o relatório ganha a tabela das junções.
+  - O modelo gerado leva um separador, as filas e um combinador por junção. A escolha fica gravada no estudo ou no projeto.
 - **Linha não serial.** A linha gerada deixa de ser uma fila única de postos:
   - cada variante segue o roteiro dela, desvia onde os roteiros diferem e volta a se juntar adiante, sem entrar na fila de um recurso por onde não passa;
   - uma operação pode ter estações em paralelo (outros postos que fazem o mesmo trabalho, cada um com o tempo dele, dividindo uma fila só);

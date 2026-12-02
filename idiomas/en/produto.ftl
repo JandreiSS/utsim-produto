@@ -1114,3 +1114,21 @@ exr-rec_solda2 = Welding 2
 exr-rec_cabine = Paint booth
 exr-rec_injetora = Moulding machine
 exr-rec_inspecao = Inspection
+
+## Parallel assembly: components made at the same time and the join
+sim-montagem = The components are made
+sim-montagem_serie = one after the other
+sim-montagem_paralelo = at the same time, and join at assembly
+sim-montagem_ajuda = One after the other: the same part goes through the routing of each component and then the product's. At the same time: each component with a routing has its own line, in the quantities of the structure, and they all join before the first operation of the item that receives them.
+sim-junta = joins { $itens }
+sim-refugo_repoe = scrap { $pct }%, replaced
+sim-kpi_repostas = Parts replaced per run
+sim-kpi_repostas_det = components scrapped and made again
+sim-juncao_ajuda = Parallel assembly: each component with a routing has its own line, which starts when the order arrives (at the arrival, or at the small circle). The diamond marks where the parts join, in the quantities of the structure. The load counts the quantities and the replaced parts.
+rel-juncao = Parallel assembly
+rel-juncao_item = Assembled item
+rel-juncao_recebe = Joins
+rel-juncao_antes = Before
+exp-quantidade_inteira = { $fluxo }: { $item } enters { $quantidade } times in the structure; the join uses { $usada }.
+exp-volta_outro_trecho = { $fluxo }: the rework of { $operacao } would go back to another component's line; with parallel assembly, it redoes its own operation.
+exp-juncao_sem_tempos = With parallel assembly, the times are not written to an existing model: generate the model again.

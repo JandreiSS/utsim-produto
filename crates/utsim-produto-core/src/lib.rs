@@ -211,7 +211,7 @@ impl Projeto {
 
     /// O resumo do que vai para a simulação (itens, variantes, operações, características).
     pub fn resumo_simulacao(&self) -> String {
-        let v = serde_json::json!([
+        let mut v = serde_json::json!([
             self.itens,
             self.variantes,
             self.operacoes,
@@ -220,6 +220,13 @@ impl Projeto {
                 .map(|c| (c.id, &c.nome, c.nominal, c.lie, c.lse, c.operacao, c.desvio))
                 .collect::<Vec<_>>(),
         ]);
+        // A montagem em paralelo muda o modelo gerado. Só entra na conta quando ligada: o
+        // resumo de um modelo antigo continua igual.
+        if self.montagem_em_paralelo()
+            && let Some(lista) = v.as_array_mut()
+        {
+            lista.push(serde_json::json!("juncao"));
+        }
         utsim_diario::sha256_hex(v.to_string().as_bytes())
     }
 

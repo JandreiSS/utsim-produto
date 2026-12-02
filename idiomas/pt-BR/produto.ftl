@@ -1114,3 +1114,21 @@ exr-rec_solda2 = Solda 2
 exr-rec_cabine = Cabine de pintura
 exr-rec_injetora = Injetora
 exr-rec_inspecao = Inspeção
+
+## A montagem em paralelo: os componentes feitos ao mesmo tempo e a junção
+sim-montagem = Os componentes são feitos
+sim-montagem_serie = um depois do outro
+sim-montagem_paralelo = ao mesmo tempo, e se juntam na montagem
+sim-montagem_ajuda = Um depois do outro: a mesma peça passa pelo roteiro de cada componente e depois pelo do produto. Ao mesmo tempo: cada componente com roteiro tem a linha dele, nas quantidades da estrutura, e todos se juntam antes da primeira operação do item que os recebe.
+sim-junta = junta { $itens }
+sim-refugo_repoe = refugo { $pct } %, com reposição
+sim-kpi_repostas = Peças repostas por corrida
+sim-kpi_repostas_det = componentes refugados e feitos de novo
+sim-juncao_ajuda = Montagem em paralelo: cada componente com roteiro tem a linha dele, que começa quando o pedido chega (na chegada, ou no círculo pequeno). O losango marca onde as peças se juntam, nas quantidades da estrutura. A carga conta as quantidades e as peças repostas.
+rel-juncao = Montagem em paralelo
+rel-juncao_item = Item montado
+rel-juncao_recebe = Junta
+rel-juncao_antes = Antes de
+exp-quantidade_inteira = { $fluxo }: { $item } entra { $quantidade } vezes na estrutura; a junção usa { $usada }.
+exp-volta_outro_trecho = { $fluxo }: o retrabalho de { $operacao } voltaria para a linha de outro componente; com a montagem em paralelo, ele refaz a própria operação.
+exp-juncao_sem_tempos = Com a montagem em paralelo, os tempos não são gravados num modelo que já existe: gere o modelo de novo.

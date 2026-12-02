@@ -23,6 +23,7 @@ fn corrida() -> Config {
         aquecimento: 0.0,
         replicacoes: 3,
         destino: String::new(),
+        juncao: false,
     }
 }
 

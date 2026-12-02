@@ -65,7 +65,19 @@ impl Estado {
         // A corrida fica no projeto, mas só depois que alguém mexe: abrir a tela não grava.
         let antes = p.simulacao.clone().unwrap_or_default();
         let mut cfg = antes.clone();
-        let rede = match p.rede() {
+        // A montagem em paralelo só aparece quando há o que juntar: mais de um componente
+        // com roteiro, ou mais de uma unidade de um deles.
+        if p.rede_com(true).is_ok_and(|r| r.tem_juncao()) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tx("sim-montagem"));
+                ui.radio_value(&mut cfg.juncao, false, tx("sim-montagem_serie"))
+                    .on_hover_text(tx("sim-montagem_ajuda"));
+                ui.radio_value(&mut cfg.juncao, true, tx("sim-montagem_paralelo"))
+                    .on_hover_text(tx("sim-montagem_ajuda"));
+            });
+            ui.add_space(4.0);
+        }
+        let rede = match p.rede_com(cfg.juncao) {
             Err(e) => {
                 // Ainda não há linha: diz o que falta e leva até lá.
                 // Os exemplos só cabem num documento ainda sem estrutura: a bicicleta, em
@@ -377,6 +389,14 @@ fn resultado(ui: &mut Ui, r: &Resultado, para_tras: bool) {
                 ),
             );
         }
+        if r.pecas_refugadas > 0.0 {
+            indicador(
+                ui,
+                tx("sim-kpi_repostas"),
+                &dec(r.pecas_refugadas, 0),
+                tx("sim-kpi_repostas_det"),
+            );
+        }
     });
     if r.saturada()
         && let Some(g) = gargalo
@@ -518,10 +538,8 @@ fn tabela_da_linha(ui: &mut Ui, rede: &Rede) {
                     }
                 });
                 ui.label(r.capacidade.to_string());
-                for t in &r.tempos {
-                    ui.label(t.as_ref().map_or("—".to_string(), |d| {
-                        utsim_idiomas::marca_decimal(&format!("{:.2}", d.mean()))
-                    }));
+                for k in 0..l.fluxos.len() {
+                    ui.label(tempos(rede, e, k));
                 }
                 ui.end_row();
             }
@@ -532,6 +550,36 @@ fn tabela_da_linha(ui: &mut Ui, rede: &Rede) {
     for a in &l.avisos {
         ui.colored_label(Color32::from_rgb(250, 204, 89), mensagem(a));
     }
+}
+
+/// Os tempos médios de um fluxo numa estação, para a tabela: um só, ou um por componente
+/// que passa por ela (com a montagem em paralelo); um traço se o fluxo não passa.
+pub fn tempos(rede: &Rede, recurso: usize, fluxo: usize) -> String {
+    let v = rede.tempos_do_fluxo(recurso, fluxo);
+    if v.is_empty() {
+        return "—".to_string();
+    }
+    v.iter()
+        .map(|m| utsim_idiomas::marca_decimal(&format!("{m:.2}")))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Uma seta do desenho: de um grupo a outro (`None`: a chegada na origem, a saída no
+/// destino), quem passa por ela e, numa junção, quantas unidades entram.
+struct Aresta {
+    de: Option<usize>,
+    ate: Option<usize>,
+    fluxos: Vec<usize>,
+    vezes: usize,
+}
+
+/// O que um grupo escreve embaixo.
+#[derive(Clone, Copy, PartialEq)]
+enum Nota {
+    Junta,
+    Volta,
+    Refugo,
 }
 
 /// Um nome de arquivo a partir do nome do projeto.
@@ -547,7 +595,9 @@ fn nome_arquivo(s: &str) -> String {
 /// A rede desenhada em camadas: a chegada, um bloco por estação com a carga estimada (ou a
 /// ocupação medida) e o gargalo em destaque, e a saída. As estações em paralelo ficam
 /// empilhadas dentro do mesmo contorno; as setas mostram por onde cada variante segue; o
-/// retrabalho e o refugo vêm escritos embaixo do posto.
+/// retrabalho e o refugo vêm escritos embaixo do posto. Com a montagem em paralelo, a
+/// linha de cada componente chega a um losango, que marca a junção, com a quantidade na
+/// seta.
 fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, f64)]>) {
     use eframe::egui::{
         Align2, CornerRadius, FontId, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2,
@@ -578,35 +628,104 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
         .filter(|(_, c)| **c > 0.0)
         .map(|(i, _)| i);
 
-    // As setas: por onde os fluxos passam, sem repetir. `None` é a chegada (na origem) ou a
-    // saída (no destino).
-    let mut arestas: Vec<(Option<usize>, Option<usize>, Vec<usize>)> = Vec::new();
-    for (k, caminho) in rede.caminhos.iter().enumerate() {
-        let mut anterior = None;
-        let destinos = caminho.iter().map(|x| Some(x.grupo)).chain([None]);
-        for destino in destinos {
-            match arestas
-                .iter_mut()
-                .find(|(a, b, _)| *a == anterior && *b == destino)
-            {
-                Some((_, _, fluxos)) => fluxos.push(k),
-                None => arestas.push((anterior, destino, vec![k])),
+    // As setas: por onde as peças passam, sem repetir. O trecho que não recebe componentes
+    // começa na chegada; o que recebe começa na junção, onde chegam as setas dos trechos
+    // dos componentes.
+    let niveis = rede.niveis();
+    let mut arestas: Vec<Aresta> = Vec::new();
+    let mut liga = |de: Option<usize>, ate: Option<usize>, k: usize, vezes: usize| match arestas
+        .iter_mut()
+        .find(|a| a.de == de && a.ate == ate)
+    {
+        Some(a) => {
+            if !a.fluxos.contains(&k) {
+                a.fluxos.push(k);
             }
-            anterior = destino;
+            a.vezes = a.vezes.max(vezes);
+        }
+        None => arestas.push(Aresta {
+            de,
+            ate,
+            fluxos: vec![k],
+            vezes,
+        }),
+    };
+    // Os grupos onde a linha de um componente começa longe da chegada (um pequeno círculo
+    // marca o começo) e os destinos onde as peças se juntam (`None`: na saída).
+    let mut comecos: Vec<usize> = Vec::new();
+    let mut juncoes: Vec<Option<usize>> = Vec::new();
+    for (t, trecho) in rede.trechos.iter().enumerate() {
+        let k = trecho.fluxo;
+        let primeiro = trecho.passos.first().map(|x| x.grupo);
+        if rede.trechos.iter().any(|x| x.pai == Some(t)) {
+            if !juncoes.contains(&primeiro) {
+                juncoes.push(primeiro);
+            }
+        } else {
+            match primeiro {
+                Some(g) if trecho.pai.is_some() && niveis[g] > 0 => {
+                    if !comecos.contains(&g) {
+                        comecos.push(g);
+                    }
+                }
+                Some(g) => liga(None, Some(g), k, 1),
+                None if trecho.pai.is_none() => liga(None, None, k, 1),
+                None => {}
+            }
+        }
+        for par in trecho.passos.windows(2) {
+            liga(Some(par[0].grupo), Some(par[1].grupo), k, 1);
+        }
+        if let Some(ultimo) = trecho.passos.last() {
+            match trecho.pai {
+                None => liga(Some(ultimo.grupo), None, k, 1),
+                Some(pai) => liga(
+                    Some(ultimo.grupo),
+                    rede.trechos[pai].passos.first().map(|x| x.grupo),
+                    k,
+                    trecho.quantidade,
+                ),
+            }
         }
     }
+    // Uma seta de um grupo para ele mesmo não se desenha.
+    arestas.retain(|a| a.de.is_none() || a.de != a.ate);
 
     // A geometria: a caixa de uma estação encolhe até caber na largura da tela.
-    let niveis = rede.niveis();
     let camadas = niveis.iter().max().map_or(0, |m| m + 1);
     let (h, vao) = (92.0_f32, 40.0_f32);
     let w = ((ui.available_width() - 2.0 * 96.0 - vao * (camadas as f32 + 1.0))
         / camadas.max(1) as f32)
         .clamp(112.0, 150.0);
     let entre_estacoes = 6.0;
-    // O que cada grupo escreve embaixo: uma linha por desvio diferente dos fluxos.
-    let mut notas: Vec<Vec<(String, bool)>> = vec![Vec::new(); rede.grupos.len()];
-    for caminho in &rede.caminhos {
+    // O que cada grupo escreve embaixo: o que se junta ali e uma linha por desvio diferente
+    // dos fluxos.
+    let mut notas: Vec<Vec<(String, Nota)>> = vec![Vec::new(); rede.grupos.len()];
+    for (t, trecho) in rede.trechos.iter().enumerate() {
+        let (Some(primeiro), filhos) = (trecho.passos.first(), rede.filhos(t)) else {
+            continue;
+        };
+        if filhos.is_empty() {
+            continue;
+        }
+        let itens: Vec<String> = filhos
+            .iter()
+            .map(|c| {
+                let filho = &rede.trechos[*c];
+                if filho.quantidade > 1 {
+                    format!("{} × {}", filho.quantidade, filho.nome)
+                } else {
+                    filho.nome.clone()
+                }
+            })
+            .collect();
+        let nota = fx("sim-junta", &[("itens", sx(itens.join(" + ")))]);
+        if !notas[primeiro.grupo].iter().any(|(x, _)| *x == nota) {
+            notas[primeiro.grupo].push((nota, Nota::Junta));
+        }
+    }
+    for trecho in &rede.trechos {
+        let caminho = &trecho.passos;
         for passo in caminho {
             let pct = |x: f64| sx(dec(100.0 * x, 0));
             if passo.retrabalho > 0.0 {
@@ -619,13 +738,19 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
                     ],
                 );
                 if !notas[passo.grupo].iter().any(|(t, _)| *t == nota) {
-                    notas[passo.grupo].push((nota, false));
+                    notas[passo.grupo].push((nota, Nota::Volta));
                 }
             }
             if passo.refugo > 0.0 {
-                let nota = fx("sim-refugo_pct", &[("pct", pct(passo.refugo))]);
+                // Num componente, a peça refugada é reposta; no produto, sai da linha.
+                let chave = if trecho.pai.is_some() {
+                    "sim-refugo_repoe"
+                } else {
+                    "sim-refugo_pct"
+                };
+                let nota = fx(chave, &[("pct", pct(passo.refugo))]);
                 if !notas[passo.grupo].iter().any(|(t, _)| *t == nota) {
-                    notas[passo.grupo].push((nota, true));
+                    notas[passo.grupo].push((nota, Nota::Refugo));
                 }
             }
         }
@@ -645,8 +770,8 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
     };
     let mut altura_da_camada = vec![0.0_f32; camadas];
     for (c, alt) in altura_da_camada.iter_mut().enumerate() {
-        let pulada = arestas.iter().any(|(de, ate, _)| {
-            camada_de(de, false) < c as isize && (c as isize) < camada_de(ate, true)
+        let pulada = arestas.iter().any(|a| {
+            camada_de(&a.de, false) < c as isize && (c as isize) < camada_de(&a.ate, true)
         });
         if pulada {
             *alt = h + 24.0;
@@ -691,28 +816,43 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
             let saida = Rect::from_min_size(pos2(x_saida, meio - 24.0), vec2(80.0, 48.0));
 
             // As setas saem e chegam na altura da primeira estação do grupo (é onde a fila
-            // está).
-            for (de, ate, fluxos) in &arestas {
-                let origem = match de {
+            // está). Onde as peças se juntam, elas param antes, no losango da junção.
+            let folga = |ate: &Option<usize>| if juncoes.contains(ate) { 22.0 } else { 4.0 };
+            for a in &arestas {
+                let origem = match a.de {
                     Some(g) => {
-                        let c = caixa_do_grupo(*g);
+                        let c = caixa_do_grupo(g);
                         pos2(c.right() + 4.0, c.top() + h / 2.0)
                     }
                     None => chegada + vec2(36.0, 0.0),
                 };
-                let destino = match ate {
+                let destino = match a.ate {
                     Some(g) => {
-                        let c = caixa_do_grupo(*g);
-                        pos2(c.left() - 4.0, c.top() + h / 2.0)
+                        let c = caixa_do_grupo(g);
+                        pos2(c.left() - folga(&a.ate), c.top() + h / 2.0)
                     }
-                    None => saida.left_center() - vec2(4.0, 0.0),
+                    None => saida.left_center() - vec2(folga(&a.ate), 0.0),
                 };
                 seta(origem, destino);
-                // Onde os fluxos se separam, a seta diz quem vai por ela.
-                let bifurca = arestas.iter().filter(|(a, _, _)| a == de).count() > 1;
-                if bifurca && fluxos.len() < l.fluxos.len() {
-                    let nomes: Vec<&str> =
-                        fluxos.iter().map(|k| l.fluxos[*k].nome.as_str()).collect();
+                // Onde os fluxos se separam, a seta diz quem vai por ela; numa junção, diz
+                // quantas unidades entram.
+                let bifurca = arestas.iter().filter(|x| x.de == a.de).count() > 1;
+                let mut rotulo = String::new();
+                if bifurca && a.fluxos.len() < l.fluxos.len() {
+                    let nomes: Vec<&str> = a
+                        .fluxos
+                        .iter()
+                        .map(|k| l.fluxos[*k].nome.as_str())
+                        .collect();
+                    rotulo = nomes.join(", ");
+                }
+                if a.vezes > 1 {
+                    if !rotulo.is_empty() {
+                        rotulo.push_str(" · ");
+                    }
+                    rotulo.push_str(&format!("× {}", a.vezes));
+                }
+                if !rotulo.is_empty() {
                     // Numa seta reta, o nome vai por cima; numa inclinada, ao lado dela.
                     let meio_da_seta = origem + (destino - origem) * 0.5;
                     let (onde, alinhamento) = if (destino.y - origem.y).abs() < 12.0 {
@@ -720,14 +860,42 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
                     } else {
                         (meio_da_seta + vec2(8.0, 0.0), Align2::LEFT_CENTER)
                     };
-                    p.text(
-                        onde,
-                        alinhamento,
-                        nomes.join(", "),
-                        FontId::proportional(11.0),
-                        fraco,
-                    );
+                    p.text(onde, alinhamento, rotulo, FontId::proportional(11.0), fraco);
                 }
+            }
+            // A junção: um losango antes do grupo (ou da saída) onde as peças se juntam.
+            for j in &juncoes {
+                let ponta = match j {
+                    Some(g) => {
+                        let c = caixa_do_grupo(*g);
+                        pos2(c.left(), c.top() + h / 2.0)
+                    }
+                    None => saida.left_center(),
+                };
+                let centro = ponta - vec2(12.0, 0.0);
+                p.line_segment(
+                    [centro, ponta - vec2(1.0, 0.0)],
+                    Stroke::new(2.0, crate::COR_APP),
+                );
+                p.add(Shape::convex_polygon(
+                    vec![
+                        centro - vec2(7.0, 0.0),
+                        centro - vec2(0.0, 7.0),
+                        centro + vec2(7.0, 0.0),
+                        centro + vec2(0.0, 7.0),
+                    ],
+                    crate::COR_APP,
+                    Stroke::NONE,
+                ));
+            }
+            // A linha de um componente que começa longe da chegada: um pequeno círculo e
+            // uma seta curta, no canto de cima da caixa (longe da altura das outras setas,
+            // para não parecer que vem do grupo ao lado).
+            for g in &comecos {
+                let c = caixa_do_grupo(*g);
+                let centro = pos2(c.left() - 21.0, c.top() + 16.0);
+                p.circle_stroke(centro, 4.5, Stroke::new(1.5, crate::COR_APP));
+                seta(centro + vec2(5.5, 0.0), pos2(c.left() - 2.0, centro.y));
             }
             p.circle_filled(chegada, 34.0, crate::visual::tinta(40));
             p.circle_stroke(chegada, 34.0, Stroke::new(1.5, crate::COR_APP));
@@ -890,7 +1058,7 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
                     }
                 }
                 // Embaixo do grupo: o que volta e o que sai.
-                for (n, (nota, refugo)) in notas[g].iter().enumerate() {
+                for (n, (nota, tipo)) in notas[g].iter().enumerate() {
                     let faixa = Rect::from_min_max(
                         pos2(corpo.left(), corpo.bottom()),
                         pos2(corpo.right() + vao - 6.0, area.bottom()),
@@ -900,10 +1068,10 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
                         Align2::LEFT_CENTER,
                         nota,
                         FontId::proportional(11.5),
-                        if *refugo {
-                            crate::visual::VERMELHO
-                        } else {
-                            crate::visual::AMARELO
+                        match tipo {
+                            Nota::Junta => fraco,
+                            Nota::Volta => crate::visual::AMARELO,
+                            Nota::Refugo => crate::visual::VERMELHO,
                         },
                     );
                 }
@@ -918,7 +1086,9 @@ fn diagrama(ui: &mut Ui, rede: &Rede, intervalo: f64, medido: Option<&[(String, 
         .weak()
         .small(),
     );
-    if !rede.em_serie() {
+    if rede.tem_juncao() {
+        ui.label(egui::RichText::new(tx("sim-juncao_ajuda")).weak().small());
+    } else if !rede.em_serie() {
         ui.label(egui::RichText::new(tx("sim-rede_ajuda")).weak().small());
     }
 }

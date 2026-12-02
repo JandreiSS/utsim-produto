@@ -981,13 +981,12 @@ fn simulacao(doc: &mut Document, p: &Projeto) {
             .recursos
             .iter()
             .zip(&cargas)
-            .map(|(r, c)| {
+            .enumerate()
+            .map(|(e, (r, c))| {
                 let mut l = vec![r.nome.clone(), r.capacidade.to_string()];
-                l.extend(r.tempos.iter().map(|t| {
-                    t.as_ref().map_or("—".to_string(), |d| {
-                        utsim_idiomas::marca_decimal(&format!("{:.2}", d.mean()))
-                    })
-                }));
+                l.extend(
+                    (0..linha.fluxos.len()).map(|k| crate::telas::simulacao::tempos(&rede, e, k)),
+                );
                 l.push(pct(100.0 * c));
                 l
             })
@@ -995,6 +994,53 @@ fn simulacao(doc: &mut Document, p: &Projeto) {
         &larguras,
     );
     doc.para(tx("sim-carga_ajuda"));
+    // A montagem em paralelo: o que se junta em cada item, nas quantidades da estrutura.
+    if rede.tem_juncao() {
+        doc.heading(tx("rel-juncao"));
+        doc.para(tx("sim-juncao_ajuda"));
+        let mut linhas: Vec<Vec<String>> = Vec::new();
+        for (t, trecho) in rede.trechos.iter().enumerate() {
+            let filhos = rede.filhos(t);
+            if filhos.is_empty() {
+                continue;
+            }
+            let itens: Vec<String> = filhos
+                .iter()
+                .map(|c| {
+                    let filho = &rede.trechos[*c];
+                    format!("{} × {}", filho.quantidade, filho.nome)
+                })
+                .collect();
+            let antes_de = trecho
+                .passos
+                .first()
+                .map_or(tx("sim-saida").to_string(), |x| {
+                    linha.recursos[rede.grupos[x.grupo].estacoes[0]]
+                        .nome
+                        .clone()
+                });
+            let l = vec![
+                linha.fluxos[trecho.fluxo].nome.clone(),
+                trecho.nome.clone(),
+                itens.join(" + "),
+                antes_de,
+            ];
+            if !linhas.contains(&l) {
+                linhas.push(l);
+            }
+        }
+        doc.table(
+            tx("rel-juncao"),
+            &[
+                tx("sim-col_fluxo"),
+                tx("rel-juncao_item"),
+                tx("rel-juncao_recebe"),
+                tx("rel-juncao_antes"),
+            ],
+            linhas,
+            &[1.4, 1.6, 2.6, 1.4],
+        );
+    }
     doc.heading(tx("sim-corrida"));
     doc.kv(vec![
         (tx("sim-intervalo").into(), n(cfg.intervalo)),
@@ -1061,6 +1107,12 @@ fn simulacao(doc: &mut Document, p: &Projeto) {
                     &[("pct", sx(n1(100.0 * r.refugados / r.chegaram.max(1.0))))]
                 )
             ),
+        )]);
+    }
+    if r.pecas_refugadas > 0.0 {
+        doc.kv(vec![(
+            tx("sim-kpi_repostas").into(),
+            format!("{} ({})", n0(r.pecas_refugadas), tx("sim-kpi_repostas_det")),
         )]);
     }
     if r.saturada()

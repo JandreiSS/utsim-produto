@@ -15,6 +15,7 @@ fn corrida(intervalo: f64) -> Config {
         aquecimento: 0.0,
         replicacoes: 3,
         destino: String::new(),
+        juncao: false,
     }
 }
 
@@ -66,7 +67,8 @@ fn cada_variante_segue_o_roteiro_dela_e_as_duas_se_juntam_na_montagem() {
     let rodas26 = &rede.linha.recursos[1];
     assert!(rodas26.tempos[0].is_some() && rodas26.tempos[1].is_none());
     let caminho = |k: usize| -> Vec<&str> {
-        rede.caminhos[k]
+        rede.trechos[k]
+            .passos
             .iter()
             .map(|x| {
                 rede.linha.recursos[rede.grupos[x.grupo].estacoes[0]]
@@ -243,7 +245,7 @@ fn retrabalho_volta_e_refugo_sai() {
     insp.refugo = 0.1;
     let rede = p.rede().unwrap();
     assert!(!rede.em_serie() && rede.tem_refugo());
-    assert_eq!(rede.caminhos[0][2].volta, 1);
+    assert_eq!(rede.trechos[0].passos[2].volta, 1);
     // Cada peça que chega passa 1 vez pela serra e 1 ÷ (1 − 0,2) = 1,25 pela solda e pela
     // inspeção.
     let v = rede.visitas(0);
@@ -307,7 +309,7 @@ fn retrabalho_volta_e_refugo_sai() {
     // Sem dizer para onde volta, o retrabalho refaz a própria operação.
     p.operacoes[2].volta_para = None;
     let rede = p.rede().unwrap();
-    assert_eq!(rede.caminhos[0][2].volta, 2);
+    assert_eq!(rede.trechos[0].passos[2].volta, 2);
     let v = rede.visitas(0);
     assert!(
         (v[1] - 1.0).abs() < 1e-9 && (v[2] - 1.25).abs() < 1e-9,
@@ -317,7 +319,7 @@ fn retrabalho_volta_e_refugo_sai() {
     let insp = p.operacoes[2].id;
     p.operacoes[0].retrabalho = 0.1;
     p.operacoes[0].volta_para = Some(insp);
-    assert_eq!(p.rede().unwrap().caminhos[0][0].volta, 0);
+    assert_eq!(p.rede().unwrap().trechos[0].passos[0].volta, 0);
     // Excluída a operação de destino, a volta some com ela.
     p.operacoes[2].volta_para = Some(solda);
     p.remover_operacao(solda);
@@ -335,7 +337,7 @@ fn desvio_demais_ganha_aviso_e_teto() {
         "{:?}",
         rede.linha.avisos
     );
-    let passo = &rede.caminhos[0][1];
+    let passo = &rede.trechos[0].passos[1];
     assert!((passo.retrabalho + passo.refugo - 0.95).abs() < 1e-9);
     // O modelo continua válido e roda (a solda trabalha muito mais por peça).
     assert!(p.gerar_modelo(&corrida(1000.0)).is_ok());
@@ -344,7 +346,10 @@ fn desvio_demais_ganha_aviso_e_teto() {
     p.operacoes[1].refugo = f64::NAN;
     let rede = p.rede().unwrap();
     assert_eq!(
-        (rede.caminhos[0][1].retrabalho, rede.caminhos[0][1].refugo),
+        (
+            rede.trechos[0].passos[1].retrabalho,
+            rede.trechos[0].passos[1].refugo
+        ),
         (0.0, 0.0)
     );
 }
@@ -395,7 +400,7 @@ fn fluxos_em_ordens_opostas_e_estacao_em_dois_grupos() {
             .iter()
             .any(|x| x.chave == "passa_duas_vezes")
     );
-    assert_eq!(rede.caminhos[0].len(), 2);
+    assert_eq!(rede.trechos[0].passos.len(), 2);
     // Um recurso com nome reservado não vira modelo.
     p.operacoes[0].recurso = "Refugo".into();
     assert!(p.gerar_modelo(&corrida(10.0)).is_err());

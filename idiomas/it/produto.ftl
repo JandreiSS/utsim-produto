@@ -1117,3 +1117,21 @@ exr-rec_solda2 = Saldatura 2
 exr-rec_cabine = Cabina di verniciatura
 exr-rec_injetora = Pressa a iniezione
 exr-rec_inspecao = Ispezione
+
+## Il montaggio in parallelo: i componenti fatti insieme e la giunzione
+sim-montagem = I componenti sono fatti
+sim-montagem_serie = uno dopo l'altro
+sim-montagem_paralelo = insieme, e si uniscono al montaggio
+sim-montagem_ajuda = Uno dopo l'altro: lo stesso pezzo segue il ciclo di ogni componente e poi quello del prodotto. Insieme: ogni componente con un ciclo ha la sua linea, nelle quantità della struttura, e tutti si uniscono prima della prima operazione dell'articolo che li riceve.
+sim-junta = unisce { $itens }
+sim-refugo_repoe = scarto { $pct } %, con rimpiazzo
+sim-kpi_repostas = Pezzi rimpiazzati per corsa
+sim-kpi_repostas_det = componenti scartati e rifatti
+sim-juncao_ajuda = Montaggio in parallelo: ogni componente con un ciclo ha la sua linea, che parte all'arrivo dell'ordine (all'arrivo, o al cerchietto). Il rombo segna dove i pezzi si uniscono, nelle quantità della struttura. Il carico conta le quantità e i pezzi rimpiazzati.
+rel-juncao = Montaggio in parallelo
+rel-juncao_item = Articolo montato
+rel-juncao_recebe = Unisce
+rel-juncao_antes = Prima di
+exp-quantidade_inteira = { $fluxo }: { $item } entra { $quantidade } volte nella struttura; la giunzione usa { $usada }.
+exp-volta_outro_trecho = { $fluxo }: la rilavorazione di { $operacao } tornerebbe sulla linea di un altro componente; con il montaggio in parallelo, rifà la propria operazione.
+exp-juncao_sem_tempos = Con il montaggio in parallelo, i tempi non vengono scritti in un modello esistente: generi di nuovo il modello.

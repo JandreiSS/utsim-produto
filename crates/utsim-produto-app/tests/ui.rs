@@ -244,6 +244,62 @@ fn capturas() {
     app.roteiros.item = app.projeto.as_ref().unwrap().itens.first().map(|i| i.id);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_rede_roteiros_desvio");
+    // A montagem em paralelo: a cadeira com a junção, antes e depois de simular, e uma mesa
+    // com uma submontagem (a base recebe quatro pés e uma travessa) e refugo com reposição.
+    app.tela = Tela::Simulacao;
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let mut cfg = p.simulacao.clone().unwrap_or_default();
+        cfg.juncao = true;
+        p.simulacao = Some(cfg);
+        p.resultado = None;
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_juncao");
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let cfg = p.simulacao.clone().unwrap_or_default();
+        p.resultado = Some(p.simular(&cfg).unwrap());
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_juncao_resultado");
+    app.novo_estudo(F::Simulacao, false);
+    {
+        use utsim_core::Dist;
+        use utsim_produto_core::TipoItem;
+        let p = app.projeto.as_mut().unwrap();
+        p.nome = "Mesa".into();
+        let mesa = p.novo_item("Mesa", TipoItem::Produto);
+        let tampo = p.novo_item("Tampo", TipoItem::Peca);
+        let base = p.novo_item("Base", TipoItem::Montagem);
+        let pe = p.novo_item("Pé", TipoItem::Peca);
+        let travessa = p.novo_item("Travessa", TipoItem::Peca);
+        p.adicionar_componente(mesa, tampo, 1.0).unwrap();
+        p.adicionar_componente(mesa, base, 1.0).unwrap();
+        p.adicionar_componente(base, pe, 4.0).unwrap();
+        p.adicionar_componente(base, travessa, 1.0).unwrap();
+        p.nova_operacao(tampo, "Lixar", "Lixadeira", Dist::Const(6.0));
+        p.nova_operacao(tampo, "Envernizar", "Cabine", Dist::Const(4.0));
+        p.nova_operacao(pe, "Tornear", "Torno", Dist::Const(2.0));
+        p.nova_operacao(travessa, "Cortar", "Serra", Dist::Const(3.0));
+        let soldar = p.nova_operacao(base, "Soldar base", "Solda", Dist::Const(5.0));
+        p.nova_operacao(base, "Pintar base", "Cabine", Dist::Const(3.0));
+        p.nova_operacao(mesa, "Montar", "Montagem", Dist::Const(4.0));
+        p.operacoes
+            .iter_mut()
+            .find(|o| o.id == soldar)
+            .unwrap()
+            .refugo = 0.1;
+        let cfg = utsim_produto_core::simulacao::Config {
+            intervalo: 14.0,
+            juncao: true,
+            ..Default::default()
+        };
+        p.simulacao = Some(cfg.clone());
+        p.resultado = Some(p.simular(&cfg).unwrap());
+    }
+    let img = cap.imagem(3, |ui| app.draw(ui));
+    conferir(&img, "produto_juncao_mesa");
     app.novo_estudo(F::Roteiros, false);
     let img = cap.imagem(3, |ui| app.draw(ui));
     conferir(&img, "produto_estudo_roteiros_em_branco");
@@ -435,6 +491,9 @@ fn avisos_da_exportacao_nas_cinco_linguas() {
                     ("erro", "x"),
                     ("nome", "Folga"),
                     ("tipo", "Bici"),
+                    ("item", "Roda"),
+                    ("quantidade", "2.5"),
+                    ("usada", "3"),
                 ],
             );
             let t = utsim_produto_app::texto::mensagem(&m);

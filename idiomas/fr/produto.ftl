@@ -1117,3 +1117,21 @@ exr-rec_solda2 = Soudage 2
 exr-rec_cabine = Cabine de peinture
 exr-rec_injetora = Presse à injecter
 exr-rec_inspecao = Inspection
+
+## L'assemblage en parallèle : les composants faits en même temps et la jonction
+sim-montagem = Les composants sont faits
+sim-montagem_serie = l'un après l'autre
+sim-montagem_paralelo = en même temps, et se rejoignent à l'assemblage
+sim-montagem_ajuda = L'un après l'autre : la même pièce suit la gamme de chaque composant puis celle du produit. En même temps : chaque composant avec une gamme a sa ligne, dans les quantités de la structure, et tous se rejoignent avant la première opération de l'article qui les reçoit.
+sim-junta = réunit { $itens }
+sim-refugo_repoe = rebut { $pct } %, remplacé
+sim-kpi_repostas = Pièces remplacées par exécution
+sim-kpi_repostas_det = composants rebutés et refaits
+sim-juncao_ajuda = Assemblage en parallèle : chaque composant avec une gamme a sa ligne, qui démarre à l'arrivée de la commande (à l'arrivée, ou au petit cercle). Le losange marque l'endroit où les pièces se rejoignent, dans les quantités de la structure. La charge compte les quantités et les pièces remplacées.
+rel-juncao = Assemblage en parallèle
+rel-juncao_item = Article assemblé
+rel-juncao_recebe = Réunit
+rel-juncao_antes = Avant
+exp-quantidade_inteira = { $fluxo } : { $item } entre { $quantidade } fois dans la structure ; la jonction utilise { $usada }.
+exp-volta_outro_trecho = { $fluxo } : la reprise de { $operacao } reviendrait sur la ligne d'un autre composant ; avec l'assemblage en parallèle, elle refait sa propre opération.
+exp-juncao_sem_tempos = Avec l'assemblage en parallèle, les temps ne sont pas écrits dans un modèle existant : générez le modèle à nouveau.
