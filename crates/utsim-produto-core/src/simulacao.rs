@@ -506,7 +506,9 @@ impl Mensagem {
         "desvio_demais",
         "quantidade_inteira",
         "volta_outro_trecho",
-        "juncao_sem_tempos",
+        "juncao_fora_do_modelo",
+        "juncao_so_no_modelo",
+        "juncao_diferente",
         "operacao_sem_recurso",
         "passa_duas_vezes",
         "tempo_invalido",
@@ -556,8 +558,14 @@ impl Mensagem {
             "volta_outro_trecho" => {
                 "{fluxo}: o retrabalho de {operacao} voltaria para a linha de outro componente; com a montagem em paralelo, ele refaz a própria operação"
             }
-            "juncao_sem_tempos" => {
-                "com a montagem em paralelo, os tempos não são gravados num modelo que já existe: gere o modelo de novo"
+            "juncao_fora_do_modelo" => {
+                "o modelo não tem a montagem em paralelo: os tempos foram gravados como na linha em série; gere o modelo de novo para ter a junção"
+            }
+            "juncao_so_no_modelo" => {
+                "o modelo tem a montagem em paralelo e o produto não: os tempos foram gravados como na linha em série; gere o modelo de novo"
+            }
+            "juncao_diferente" => {
+                "{objeto}: a junção do modelo não é a do produto; as quantidades da junção ficaram como estavam: gere o modelo de novo"
             }
             "operacao_sem_recurso" => {
                 "{fluxo}: a operação {operacao} não tem recurso e fica de fora"
@@ -1539,25 +1547,73 @@ impl Projeto {
         Ok((modelo, avisos))
     }
 
-    /// Grava os tempos, as capacidades, os setups, as receitas e as características num
-    /// modelo que já existe, casando cada recurso com o processador de mesmo nome. O resto do
-    /// modelo (leiaute, ligações, equipes) fica como está. Devolve os avisos.
+    /// Grava os tempos, as capacidades, os setups, as receitas, as frações dos desvios e as
+    /// características num modelo que já existe, casando cada recurso com o processador de
+    /// mesmo nome. O resto do modelo (leiaute, ligações, equipes) fica como está. Devolve os
+    /// avisos.
+    ///
+    /// Com a montagem em paralelo, num modelo gerado com ela (que marca a peça de cada
+    /// trecho), os tempos vão por peça e as quantidades da junção também são gravadas, se a
+    /// junção do modelo for a mesma do produto. Num modelo sem a junção, os tempos vão como
+    /// na linha em série, com um aviso.
     pub fn atualizar_modelo(&self, modelo: &mut Model) -> Result<Vec<Mensagem>, Erro> {
-        let rede = self.rede()?;
-        let juncao = rede.tem_juncao();
+        let pedida = self.rede()?;
+        // O modelo foi gerado com a montagem em paralelo: marca a peça de cada trecho.
+        let marcado = modelo
+            .item_types
+            .iter()
+            .any(|t| t.labels.contains_key(ROTULO_DA_PECA))
+            || modelo.objects.iter().any(|o| {
+                o.on_entry
+                    .as_deref()
+                    .is_some_and(|s| s.contains(&format!("item.{ROTULO_DA_PECA} =")))
+            });
+        let juncao = pedida.tem_juncao() && marcado;
+        let mut aviso_da_juncao = None;
+        let rede = if pedida.tem_juncao() && !marcado {
+            aviso_da_juncao = Some(Mensagem::nova("juncao_fora_do_modelo", &[]));
+            self.rede_com(false)?
+        } else {
+            if marcado && !pedida.tem_juncao() {
+                aviso_da_juncao = Some(Mensagem::nova("juncao_so_no_modelo", &[]));
+            }
+            pedida
+        };
+        // O modelo que seria gerado agora: dá os tempos por peça, as quantidades da junção e
+        // as frações dos desvios.
+        let mut cfg = self.simulacao.clone().unwrap_or_default();
+        cfg.juncao = juncao;
+        if !(cfg.intervalo.is_finite() && cfg.intervalo > 0.0) {
+            cfg.intervalo = 1.0;
+        }
+        let novo = if juncao {
+            Some(self.gerar_modelo(&cfg)?.0)
+        } else {
+            self.gerar_modelo(&cfg).ok().map(|(m, _)| m)
+        };
+        let mut avisos: Vec<Mensagem> = aviso_da_juncao.into_iter().collect();
+        match (&novo, juncao) {
+            (Some(novo), true) => self.gravar_por_peca(modelo, novo, rede, &mut avisos),
+            _ => self.gravar_por_tipo(modelo, rede, &mut avisos),
+        }
+        if let Some(novo) = &novo {
+            gravar_desvios(modelo, novo);
+        }
+        modelo.validate().map_err(|e| Erro::Modelo(e.to_string()))?;
+        Ok(avisos)
+    }
+
+    /// Os tempos por tipo de item (a linha em série, ou cada variante no roteiro dela): o
+    /// número de cada fluxo é a posição do tipo dele no modelo.
+    fn gravar_por_tipo(&self, modelo: &mut Model, rede: Rede, avisos: &mut Vec<Mensagem>) {
         let Linha {
             fluxos,
             recursos,
-            mut avisos,
+            avisos: da_linha,
         } = rede.linha;
+        avisos.extend(da_linha);
         let varios = fluxos.len() > 1;
-        // Com a montagem em paralelo, o tempo é da peça de cada trecho, que só o modelo
-        // gerado de novo sabe marcar: os tempos do modelo ficam como estão.
-        if juncao {
-            avisos.push(Mensagem::nova("juncao_sem_tempos", &[]));
-        }
-        // Os tipos de item: os que faltam entram no fim; o número de cada fluxo é a posição
-        // do tipo dele no modelo.
+        // Os tipos de item: os que faltam entram no fim.
         let mut numero = Vec::new();
         for f in &fluxos {
             let n = f.nome.trim().to_string();
@@ -1579,27 +1635,22 @@ impl Projeto {
             numero.push((pos + 1) as f64);
         }
         for r in &recursos {
-            let carac = self.caracteristicas_do_recurso(r, &mut avisos);
-            let Some(obj) = modelo.objects.iter_mut().find(|o| o.name == r.nome) else {
-                avisos.push(Mensagem::nova("sem_processador", &[("recurso", &r.nome)]));
+            let carac = self.caracteristicas_do_recurso(r, avisos);
+            let Some(obj) = processador(modelo, &r.nome, avisos) else {
                 continue;
             };
-            let ObjectKind::Processor {
+            if let ObjectKind::Processor {
                 capacity,
                 setup,
                 process,
                 recipe,
                 ..
             } = &mut obj.kind
-            else {
-                avisos.push(Mensagem::nova("nao_e_processador", &[("recurso", &r.nome)]));
-                continue;
-            };
-            *capacity = r.capacidade;
-            if r.setup.is_some() {
-                *setup = r.setup.clone();
-            }
-            if !juncao {
+            {
+                *capacity = r.capacidade;
+                if r.setup.is_some() {
+                    *setup = r.setup.clone();
+                }
                 if let Some(d) = r.tempos.iter().flatten().next() {
                     *process = d.clone();
                 }
@@ -1616,25 +1667,180 @@ impl Projeto {
                         .collect(),
                 });
             }
-            if !carac.is_empty() {
-                let q = obj
-                    .quality
-                    .get_or_insert_with(|| Box::new(QualityDef::default()));
-                for c in carac {
-                    match q.characteristics.iter_mut().find(|x| x.name == c.name) {
-                        // Guarda deriva e ciclos já calibrados no modelo.
-                        Some(x) => {
-                            x.value = c.value;
-                            x.lsl = c.lsl;
-                            x.usl = c.usl;
-                        }
-                        None => q.characteristics.push(c),
+            gravar_caracteristicas(obj, carac);
+        }
+    }
+
+    /// Os tempos por peça (a montagem em paralelo), tirados do modelo que seria gerado
+    /// agora, e as quantidades da junção, se ela for a mesma do produto.
+    fn gravar_por_peca(
+        &self,
+        modelo: &mut Model,
+        novo: &Model,
+        rede: Rede,
+        avisos: &mut Vec<Mensagem>,
+    ) {
+        avisos.extend(rede.linha.avisos.iter().cloned());
+        // O rótulo da peça de cada tipo; um tipo que falta entra como no modelo novo.
+        for t in &novo.item_types {
+            match modelo.item_types.iter_mut().find(|x| x.name == t.name) {
+                Some(x) => {
+                    if let Some(v) = t.labels.get(ROTULO_DA_PECA) {
+                        x.labels.insert(ROTULO_DA_PECA.to_string(), *v);
                     }
+                }
+                None => {
+                    modelo.item_types.push(t.clone());
+                    avisos.push(Mensagem::nova("tipo_novo", &[("tipo", &t.name)]));
                 }
             }
         }
-        modelo.validate().map_err(|e| Erro::Modelo(e.to_string()))?;
-        Ok(avisos)
+        for r in &rede.linha.recursos {
+            let carac = self.caracteristicas_do_recurso(r, avisos);
+            let Some(ObjectKind::Processor {
+                capacity: c,
+                setup: st,
+                process: pr,
+                recipe: rc,
+                ..
+            }) = novo
+                .objects
+                .iter()
+                .find(|o| o.name == r.nome)
+                .map(|o| &o.kind)
+            else {
+                continue;
+            };
+            let Some(obj) = processador(modelo, &r.nome, avisos) else {
+                continue;
+            };
+            if let ObjectKind::Processor {
+                capacity,
+                setup,
+                process,
+                recipe,
+                ..
+            } = &mut obj.kind
+            {
+                *capacity = *c;
+                if st.is_some() {
+                    *setup = st.clone();
+                }
+                *process = pr.clone();
+                *recipe = rc.clone();
+            }
+            gravar_caracteristicas(obj, carac);
+        }
+        // A junção: as quantidades vão para o modelo só se ele tiver a mesma junção (os
+        // mesmos nós, do mesmo tipo, com as mesmas portas e a mesma marca da peça). Se algo
+        // mudou, nada da junção é tocado: meia junção trocada deixaria peças sobrando.
+        let mut trocas: Vec<(usize, ObjectKind)> = Vec::new();
+        let mut diferentes: Vec<String> = Vec::new();
+        for o in &novo.objects {
+            let da_juncao = o.on_entry.is_some()
+                || matches!(
+                    o.kind,
+                    ObjectKind::Combiner { .. } | ObjectKind::Separator { .. }
+                );
+            if !da_juncao {
+                continue;
+            }
+            let Some(i) = modelo.objects.iter().position(|x| x.name == o.name) else {
+                diferentes.push(o.name.clone());
+                continue;
+            };
+            let x = &modelo.objects[i];
+            let mesma_marca = x.on_entry == o.on_entry;
+            let igual = match (&o.kind, &x.kind) {
+                (
+                    ObjectKind::Combiner { components: a, .. },
+                    ObjectKind::Combiner { components: b, .. },
+                ) => {
+                    if a != b {
+                        trocas.push((i, o.kind.clone()));
+                    }
+                    a.len() == b.len()
+                }
+                (ObjectKind::Separator { mode: a, .. }, ObjectKind::Separator { mode: b, .. }) => {
+                    if a == b {
+                        true
+                    } else if o.on_entry.is_some() {
+                        // A entrada de um componente: o número de cópias é a quantidade;
+                        // as portas não mudam.
+                        trocas.push((i, o.kind.clone()));
+                        true
+                    } else {
+                        false
+                    }
+                }
+                (ObjectKind::Queue { .. }, ObjectKind::Queue { .. }) => true,
+                _ => false,
+            };
+            if !(igual && mesma_marca) {
+                diferentes.push(o.name.clone());
+            }
+        }
+        if diferentes.is_empty() {
+            for (i, kind) in trocas {
+                modelo.objects[i].kind = kind;
+            }
+        } else {
+            for nome in diferentes {
+                avisos.push(Mensagem::nova("juncao_diferente", &[("objeto", &nome)]));
+            }
+        }
+    }
+}
+
+/// O processador de mesmo nome no modelo, ou o aviso de que ele falta (ou não é um).
+fn processador<'a>(
+    modelo: &'a mut Model,
+    nome: &str,
+    avisos: &mut Vec<Mensagem>,
+) -> Option<&'a mut utsim_model::ObjectDef> {
+    let Some(obj) = modelo.objects.iter_mut().find(|o| o.name == nome) else {
+        avisos.push(Mensagem::nova("sem_processador", &[("recurso", nome)]));
+        return None;
+    };
+    if !matches!(obj.kind, ObjectKind::Processor { .. }) {
+        avisos.push(Mensagem::nova("nao_e_processador", &[("recurso", nome)]));
+        return None;
+    }
+    Some(obj)
+}
+
+/// As características do recurso no nó, guardando a deriva e os ciclos já calibrados.
+fn gravar_caracteristicas(obj: &mut utsim_model::ObjectDef, carac: Vec<CharacteristicDef>) {
+    if carac.is_empty() {
+        return;
+    }
+    let q = obj
+        .quality
+        .get_or_insert_with(|| Box::new(QualityDef::default()));
+    for c in carac {
+        match q.characteristics.iter_mut().find(|x| x.name == c.name) {
+            Some(x) => {
+                x.value = c.value;
+                x.lsl = c.lsl;
+                x.usl = c.usl;
+            }
+            None => q.characteristics.push(c),
+        }
+    }
+}
+
+/// As frações de retrabalho e de refugo nos desvios de mesmo nome e com as mesmas saídas.
+fn gravar_desvios(modelo: &mut Model, novo: &Model) {
+    for o in &novo.objects {
+        let utsim_core::OutputRule::Weighted(pesos) = &o.output else {
+            continue;
+        };
+        if let Some(x) = modelo.objects.iter_mut().find(|x| x.name == o.name)
+            && let utsim_core::OutputRule::Weighted(antes) = &mut x.output
+            && antes.len() == pesos.len()
+        {
+            antes.clone_from(pesos);
+        }
     }
 }
 

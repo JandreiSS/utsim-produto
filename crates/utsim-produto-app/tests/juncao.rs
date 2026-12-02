@@ -246,3 +246,53 @@ fn a_juncao_desenha_e_sai_no_relatorio_nas_cinco_linguas() {
     utsim_idiomas::definir_nesta_thread(None);
     assert!(TEXTOS.faltas().is_empty(), "{:?}", TEXTOS.faltas());
 }
+
+#[test]
+fn o_modelo_ligado_com_a_juncao_e_atualizado_pelo_botao() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = novo_app(dir.path());
+    let ctx = egui::Context::default();
+    app.novo_estudo(Ferramenta::Simulacao, false);
+    utsim_produto_app::exemplo::cadeira(app.projeto.as_mut().unwrap());
+    let ron = dir.path().join("cadeira.ron");
+    {
+        let p = app.projeto.as_mut().unwrap();
+        let cfg = Config {
+            juncao: true,
+            ..p.simulacao.clone().unwrap()
+        };
+        p.simulacao = Some(cfg.clone());
+        utsim_produto_core::simulacao::exportar(p, &cfg, &ron, None).unwrap();
+        p.modelo = Some(ron.display().to_string());
+        p.modelo_resumo = Some(p.resumo_simulacao());
+        // A injetora fica mais lenta: o modelo ligado fica para trás.
+        let injetar = p
+            .operacoes
+            .iter_mut()
+            .find(|o| o.recurso == tx("exr-rec_injetora"))
+            .unwrap();
+        injetar.tempo = Dist::Const(6.5);
+        assert!(p.modelo_desatualizado());
+    }
+    app.tela = Tela::Simulacao;
+    assert!(tem(&mut app, &ctx, tx("sim-para_tras_pilula")));
+    assert!(clicar_em(&mut app, &ctx, tx("sim-atualizar_ligado")));
+    let p = app.projeto.as_ref().unwrap();
+    assert!(!p.modelo_desatualizado());
+    // Os tempos foram para o modelo com a junção, sem aviso de junção diferente.
+    let texto = std::fs::read_to_string(&ron).unwrap();
+    let m = utsim_model::Model::parse_in(&texto, Some(dir.path())).unwrap();
+    let injetora = m
+        .objects
+        .iter()
+        .find(|o| o.name == tx("exr-rec_injetora"))
+        .unwrap();
+    let utsim_model::ObjectKind::Processor { process, .. } = &injetora.kind else {
+        panic!("a injetora não é processador");
+    };
+    assert_eq!(process, &Dist::Const(6.5));
+    assert!(m.objects.iter().any(|o| o.name.starts_with("Juntar")));
+    assert!(!tem(&mut app, &ctx, "junção do modelo"));
+    assert!(!tem(&mut app, &ctx, "não tem a montagem em paralelo"));
+    utsim_idiomas::definir_nesta_thread(None);
+}

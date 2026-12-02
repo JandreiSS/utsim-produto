@@ -361,9 +361,21 @@ linha ela é) e as rotas dela. Variantes com a mesma montagem usam a mesma junç
 fica gravada no estudo ou no projeto e vale para a tela, a simulação, o modelo gerado e o
 relatório.
 
-Atualizar um modelo **que já existe** com a montagem em paralelo ligada grava as
-capacidades, os setups e as características, mas não os tempos (o app avisa): gere o modelo
-de novo.
+Atualizar um modelo **que já existe** com a montagem em paralelo ligada:
+
+- num modelo gerado com ela, os tempos vão por peça (a receita de uma estação dividida entre
+  dois componentes tem um tempo para cada um) e as quantidades da junção também: as cópias
+  na entrada de cada componente e o que o combinador espera. O leiaute, as equipes e o
+  resto do modelo ficam como estão;
+- se a junção do modelo não é mais a do produto (um componente novo, ou uma quantidade que
+  passou de 1 para 2, o que muda as ligações), os tempos vão do mesmo jeito, mas nada da
+  junção é tocado e o app diz qual nó mudou: gere o modelo de novo;
+- num modelo gerado em série, os tempos vão como na linha em série e o app avisa que o
+  modelo não tem a junção. O mesmo vale para o contrário, um modelo com a junção e o
+  produto de volta para "um depois do outro".
+
+Com a junção ou sem ela, a atualização também grava as frações de retrabalho e de refugo
+nos desvios que o modelo já tem.
 
 No estado vazio da tela, **Ver um exemplo** abre a bicicleta (em série) e **Exemplo com
 desvios** abre uma cadeira com duas soldas em paralelo, uma variante que desvia pela injetora

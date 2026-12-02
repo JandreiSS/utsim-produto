@@ -1131,4 +1131,8 @@ rel-juncao_recebe = Une
 rel-juncao_antes = Antes de
 exp-quantidade_inteira = { $fluxo }: { $item } entra { $quantidade } veces en la estructura; la unión usa { $usada }.
 exp-volta_outro_trecho = { $fluxo }: el retrabajo de { $operacao } volvería a la línea de otro componente; con el montaje en paralelo, rehace la propia operación.
-exp-juncao_sem_tempos = Con el montaje en paralelo, los tiempos no se graban en un modelo que ya existe: genere el modelo de nuevo.
+
+## El montaje en paralelo en un modelo que ya existe
+exp-juncao_fora_do_modelo = El modelo no tiene el montaje en paralelo: los tiempos se grabaron como en la línea en serie. Genere el modelo de nuevo para tener la unión.
+exp-juncao_so_no_modelo = El modelo tiene el montaje en paralelo y el producto no: los tiempos se grabaron como en la línea en serie. Genere el modelo de nuevo.
+exp-juncao_diferente = { $objeto }: la unión del modelo no es la del producto; las cantidades de la unión quedaron como estaban. Genere el modelo de nuevo.

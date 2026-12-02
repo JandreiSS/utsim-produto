@@ -494,6 +494,7 @@ fn avisos_da_exportacao_nas_cinco_linguas() {
                     ("item", "Roda"),
                     ("quantidade", "2.5"),
                     ("usada", "3"),
+                    ("objeto", "Juntar Bici"),
                 ],
             );
             let t = utsim_produto_app::texto::mensagem(&m);

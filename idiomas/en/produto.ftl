@@ -1131,4 +1131,8 @@ rel-juncao_recebe = Joins
 rel-juncao_antes = Before
 exp-quantidade_inteira = { $fluxo }: { $item } enters { $quantidade } times in the structure; the join uses { $usada }.
 exp-volta_outro_trecho = { $fluxo }: the rework of { $operacao } would go back to another component's line; with parallel assembly, it redoes its own operation.
-exp-juncao_sem_tempos = With parallel assembly, the times are not written to an existing model: generate the model again.
+
+## Parallel assembly in an existing model
+exp-juncao_fora_do_modelo = The model does not have parallel assembly: the times were written as in the serial line. Generate the model again to get the join.
+exp-juncao_so_no_modelo = The model has parallel assembly and the product does not: the times were written as in the serial line. Generate the model again.
+exp-juncao_diferente = { $objeto }: the model's join is not the product's; the join quantities were left as they were. Generate the model again.

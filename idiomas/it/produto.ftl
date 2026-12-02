@@ -1134,4 +1134,8 @@ rel-juncao_recebe = Unisce
 rel-juncao_antes = Prima di
 exp-quantidade_inteira = { $fluxo }: { $item } entra { $quantidade } volte nella struttura; la giunzione usa { $usada }.
 exp-volta_outro_trecho = { $fluxo }: la rilavorazione di { $operacao } tornerebbe sulla linea di un altro componente; con il montaggio in parallelo, rifà la propria operazione.
-exp-juncao_sem_tempos = Con il montaggio in parallelo, i tempi non vengono scritti in un modello esistente: generi di nuovo il modello.
+
+## Il montaggio in parallelo in un modello esistente
+exp-juncao_fora_do_modelo = Il modello non ha il montaggio in parallelo: i tempi sono stati scritti come nella linea in serie. Generi di nuovo il modello per avere la giunzione.
+exp-juncao_so_no_modelo = Il modello ha il montaggio in parallelo e il prodotto no: i tempi sono stati scritti come nella linea in serie. Generi di nuovo il modello.
+exp-juncao_diferente = { $objeto }: la giunzione del modello non è quella del prodotto; le quantità della giunzione sono rimaste com'erano. Generi di nuovo il modello.

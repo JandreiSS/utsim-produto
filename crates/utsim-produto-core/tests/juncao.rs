@@ -635,8 +635,9 @@ fn ligar_a_montagem_em_paralelo_deixa_o_resultado_e_o_modelo_para_tras() {
     // A rede do projeto segue a configuração guardada.
     assert!(p.rede().unwrap().tem_juncao());
 
-    // Num modelo que já existe, os tempos ficam como estão e o app avisa.
+    // Num modelo em série que já existe, os tempos vão como na linha em série e o app
+    // avisa que o modelo não tem a junção.
     let (mut m, _) = p.gerar_modelo(&serie).unwrap();
     let avisos = p.atualizar_modelo(&mut m).unwrap();
-    assert!(avisos.iter().any(|a| a.chave == "juncao_sem_tempos"));
+    assert!(avisos.iter().any(|a| a.chave == "juncao_fora_do_modelo"));
 }

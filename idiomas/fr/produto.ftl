@@ -1134,4 +1134,8 @@ rel-juncao_recebe = Réunit
 rel-juncao_antes = Avant
 exp-quantidade_inteira = { $fluxo } : { $item } entre { $quantidade } fois dans la structure ; la jonction utilise { $usada }.
 exp-volta_outro_trecho = { $fluxo } : la reprise de { $operacao } reviendrait sur la ligne d'un autre composant ; avec l'assemblage en parallèle, elle refait sa propre opération.
-exp-juncao_sem_tempos = Avec l'assemblage en parallèle, les temps ne sont pas écrits dans un modèle existant : générez le modèle à nouveau.
+
+## L'assemblage en parallèle dans un modèle existant
+exp-juncao_fora_do_modelo = Le modèle n'a pas l'assemblage en parallèle : les temps ont été écrits comme dans la ligne en série. Générez le modèle à nouveau pour avoir la jonction.
+exp-juncao_so_no_modelo = Le modèle a l'assemblage en parallèle et le produit non : les temps ont été écrits comme dans la ligne en série. Générez le modèle à nouveau.
+exp-juncao_diferente = { $objeto } : la jonction du modèle n'est pas celle du produit ; les quantités de la jonction sont restées telles quelles. Générez le modèle à nouveau.
